@@ -8,7 +8,7 @@ A responsive **website** for Israeli university students. You upload an academic
 - A 5-chapter structure with a cheat sheet (שליף) and glossary (מילון מושגים)
 - End-of-chapter quizzes with adaptive remediation (חיזוק)
 
-**Stack:** Next.js 15 (App Router) · TypeScript · Tailwind · Framer Motion · Lucide · canvas-confetti · pdfjs-dist · Supabase (Auth, Postgres + RLS, Storage, Edge Functions) · Google Gemini (`gemini-2.5-flash` → fallback `gemini-2.5-flash-lite`).
+**Stack:** Next.js 15 (App Router) · TypeScript · Tailwind · Framer Motion · Lucide · canvas-confetti · pdfjs-dist · Supabase (Auth, Postgres + RLS, Storage, Edge Functions) · Google Gemini (`gemini-flash-latest` → `gemini-flash-lite-latest`, then automatic discovery of an active Flash model).
 
 ---
 
@@ -100,7 +100,7 @@ You can also import the GitHub repo at https://vercel.com/new and add the same t
 |---|---|
 | Upload a PDF to Storage (`articles/<user_id>/…`) | `src/lib/repo.ts → uploadPdf` |
 | Extract text page by page (whitespace and hyphen normalization). Scanned or garbled Hebrew PDFs are sent as base64 for multimodal extraction | `src/lib/pdf.ts` |
-| Gemini JSON generation with 3 retries (exponential backoff), then the model fallback | `supabase/functions/_shared/gemini.ts` |
+| Gemini JSON generation (v1beta) with 3 retries (exponential backoff) and model fallback. On HTTP 404 the server calls `GET /v1beta/models`, picks the best active Flash model that supports `generateContent`, and retries with it. Set `GEMINI_MODEL` to force a model | `supabase/functions/_shared/gemini.ts` |
 | Prompt + output sanitizing (5 chapters, personas, gender, scenes) | `supabase/functions/_shared/pipeline.ts` |
 | **Verbatim quote verification.** Each quote must be an exact normalized substring of its page or an adjacent page. Otherwise it is replaced by the most similar real sentence from the chapter's pages | `supabase/functions/_shared/quoteVerify.ts` |
 | Save course, chapters, vlogs, quizzes and glossary (RLS) | `src/lib/repo.ts → createCourse` |

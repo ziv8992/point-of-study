@@ -1,8 +1,21 @@
-// Gemini client with retry (exponential backoff, x3) + automatic model fallback.
-// Dependency-free (uses global fetch) so it runs in Deno Edge Functions and in Node.
+// Gemini client: v1beta REST API, retry with exponential backoff, and automatic model fallback.
+// If a model returns HTTP 404 (retired / not enabled for this key), the client lists the models the key
+// can use (GET /v1beta/models) and switches to an active "flash" model that supports generateContent.
+// Dependency-free (uses global fetch) so it runs in Deno Edge Functions and in Node (Vercel).
 
-export const PRIMARY_MODEL = "gemini-2.5-flash";
-export const FALLBACK_MODEL = "gemini-2.5-flash-lite";
+export const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+/**
+ * Preferred models, in order. The "-latest" aliases are maintained by Google and point at the current
+ * Flash / Flash-Lite release, so they keep working when a pinned version is retired.
+ * Override with the GEMINI_MODEL env var (e.g. GEMINI_MODEL=gemini-3-flash).
+ */
+export const PRIMARY_MODEL = "gemini-flash-latest";
+export const FALLBACK_MODEL = "gemini-flash-lite-latest";
+
+/** Total time budget for one generateJson call — stays under Vercel's 60s maxDuration. */
+const DEFAULT_BUDGET_MS = 55_000;
+const MAX_MODELS_TRIED = 4;
 
 export interface GeminiPart {
   text?: string;
@@ -19,6 +32,19 @@ export class GeminiError extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Read an env var in Node (process.env) or Deno (Deno.env) without depending on either runtime's types. */
+function envVar(name: string): string | undefined {
+  const g = globalThis as unknown as {
+    process?: { env?: Record<string, string | undefined> };
+    Deno?: { env?: { get(k: string): string | undefined } };
+  };
+  try {
+    return g.process?.env?.[name] || g.Deno?.env?.get(name) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Strip ```json fences / leading prose and parse. */
 export function parseJsonLoose<T>(raw: string): T {
   let s = (raw || "").trim();
@@ -31,34 +57,107 @@ export function parseJsonLoose<T>(raw: string): T {
   return JSON.parse(s) as T;
 }
 
+// ---------------------------------------------------------------------------
+// Dynamic model discovery
+// ---------------------------------------------------------------------------
+
+interface ModelInfo {
+  name: string; // "models/gemini-2.5-flash"
+  supportedGenerationMethods?: string[];
+}
+
+let discoveredCache: { key: string; models: string[] } | null = null;
+
+/** Rank flash models: stable before preview/experimental, newer version first, full Flash before Lite. */
+function rankModel(id: string): number {
+  let score = 0;
+  const ver = id.match(/gemini-(\d+(?:\.\d+)?)/);
+  if (ver) score += parseFloat(ver[1]) * 100;
+  if (/-latest$/.test(id)) score += 50;
+  if (/preview|exp/.test(id)) score -= 400;
+  if (/lite/.test(id)) score -= 30;
+  if (/-\d{3}$/.test(id)) score -= 5; // pinned revision (e.g. -001): slightly after the plain alias
+  return score;
+}
+
+/**
+ * GET /v1beta/models?key=... → ids of active Flash models that support generateContent, best first.
+ * Excludes image / audio / TTS / live / embedding variants, which can't return JSON text.
+ */
+export async function listFlashModels(apiKey: string, log: (m: string) => void = () => {}): Promise<string[]> {
+  if (discoveredCache?.key === apiKey) return discoveredCache.models;
+  const ids: string[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 5; page++) {
+    const url = `${API_BASE}/models?pageSize=1000&key=${encodeURIComponent(apiKey)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new GeminiError(`ListModels HTTP ${res.status}: ${body.slice(0, 200)}`, res.status);
+    }
+    const data = (await res.json()) as { models?: ModelInfo[]; nextPageToken?: string };
+    for (const m of data.models ?? []) {
+      const id = m.name.replace(/^models\//, "");
+      if (!/flash/i.test(id)) continue;
+      if (!m.supportedGenerationMethods?.includes("generateContent")) continue;
+      if (/image|audio|tts|live|embedding|vision|thinking-exp|native/i.test(id)) continue;
+      ids.push(id);
+    }
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
+  }
+  const models = Array.from(new Set(ids)).sort((a, b) => rankModel(b) - rankModel(a));
+  log(`[gemini] discovered flash models: ${models.join(", ") || "(none)"}`);
+  discoveredCache = { key: apiKey, models };
+  return models;
+}
+
+// ---------------------------------------------------------------------------
+// generateContent
+// ---------------------------------------------------------------------------
+
 async function callModel(
   apiKey: string,
   model: string,
   systemInstruction: string,
   parts: GeminiPart[],
   temperature: number,
+  timeoutMs: number,
 ): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature,
-        responseMimeType: "application/json",
-        maxOutputTokens: 32768,
-      },
-    }),
-  });
+  const url = `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1000, timeoutMs));
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          temperature,
+          responseMimeType: "application/json",
+          maxOutputTokens: 32768,
+        },
+      }),
+    });
+  } catch (err) {
+    throw new GeminiError(`Gemini ${model} request failed: ${(err as Error).name === "AbortError" ? "timeout" : String(err)}`);
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new GeminiError(`Gemini ${model} HTTP ${res.status}: ${body.slice(0, 300)}`, res.status);
   }
   const data = await res.json();
   const text: string =
-    data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    data?.candidates?.[0]?.content?.parts
+      ?.filter((p: { thought?: boolean }) => !p.thought)
+      .map((p: { text?: string }) => p.text ?? "")
+      .join("") ?? "";
   if (!text.trim()) {
     const reason = data?.candidates?.[0]?.finishReason ?? data?.promptFeedback?.blockReason ?? "empty";
     throw new GeminiError(`Gemini ${model} returned no text (${reason})`);
@@ -67,8 +166,11 @@ async function callModel(
 }
 
 /**
- * Generate JSON with up to 3 attempts per model (backoff 1s, 2s, 4s),
- * falling back from gemini-2.5-flash to gemini-2.5-flash-lite.
+ * Generate JSON. Order of models: GEMINI_MODEL env (if set) → gemini-flash-latest → gemini-flash-lite-latest.
+ * - HTTP 404 on a model → list the key's models and add the best active Flash models to the queue.
+ * - 429 / 5xx / timeouts / malformed JSON → up to 3 attempts per model with exponential backoff.
+ * - 400 / 401 / 403 → move to the next model (retrying the same one won't help).
+ * Everything runs inside a time budget so the serverless function is never cut off mid-request.
  * `validate` may throw to force a retry (e.g. malformed structure).
  */
 export async function generateJson<T>(opts: {
@@ -78,24 +180,57 @@ export async function generateJson<T>(opts: {
   temperature?: number;
   validate?: (value: T) => T;
   log?: (msg: string) => void;
+  budgetMs?: number;
 }): Promise<{ data: T; model: string }> {
   const { apiKey, system, parts, temperature = 0.7, validate, log = () => {} } = opts;
   if (!apiKey) throw new GeminiError("GEMINI_API_KEY is not configured");
+  const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
+  const timeLeft = () => deadline - Date.now();
+
+  const queue: string[] = [];
+  const enqueue = (m?: string) => {
+    const id = m?.trim().replace(/^models\//, "");
+    if (id && !queue.includes(id)) queue.push(id);
+  };
+  enqueue(envVar("GEMINI_MODEL"));
+  enqueue(PRIMARY_MODEL);
+  enqueue(FALLBACK_MODEL);
+
+  let discovered = false;
   let lastErr: unknown = null;
-  for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+
+  for (let mi = 0; mi < queue.length && mi < MAX_MODELS_TRIED; mi++) {
+    const model = queue[mi];
     for (let attempt = 1; attempt <= 3; attempt++) {
+      if (timeLeft() < 4000) {
+        throw lastErr instanceof Error ? lastErr : new GeminiError("Gemini time budget exhausted");
+      }
       try {
-        const raw = await callModel(apiKey, model, system, parts, temperature);
+        const raw = await callModel(apiKey, model, system, parts, temperature, timeLeft() - 1000);
         const parsed = parseJsonLoose<T>(raw);
         const data = validate ? validate(parsed) : parsed;
+        if (mi > 0 || attempt > 1) log(`[gemini] succeeded with ${model} (attempt ${attempt})`);
         return { data, model };
       } catch (err) {
         lastErr = err;
         const status = (err as GeminiError).status;
         log(`[gemini] ${model} attempt ${attempt} failed: ${(err as Error).message}`);
-        // Bad request / auth problems won't be fixed by retrying the same model.
+        if (status === 404) {
+          // Model not found for this key → discover the active Flash models once and queue them.
+          if (!discovered) {
+            discovered = true;
+            try {
+              const models = (await listFlashModels(apiKey, log)).filter((m) => !queue.includes(m));
+              // try the best discovered model right after the one that 404'd
+              queue.splice(mi + 1, 0, ...models);
+            } catch (e) {
+              log(`[gemini] model discovery failed: ${(e as Error).message}`);
+            }
+          }
+          break;
+        }
         if (status === 400 || status === 401 || status === 403) break;
-        if (attempt < 3) await sleep(1000 * 2 ** (attempt - 1) + Math.random() * 300);
+        if (attempt < 3) await sleep(Math.min(1000 * 2 ** (attempt - 1) + Math.random() * 300, Math.max(0, timeLeft() - 5000)));
       }
     }
   }
