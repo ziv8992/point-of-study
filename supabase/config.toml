@@ -1,0 +1,17 @@
+# Minimal Supabase CLI config for Point of Study.
+project_id = "point-of-study"
+
+[auth]
+enable_signup = true
+enable_anonymous_sign_ins = true
+minimum_password_length = 6
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[functions.process-article]
+verify_jwt = true
+
+[functions.remediate-chapter]
+verify_jwt = true

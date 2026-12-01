@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --pink: #ff2d6f;
+  --cyan: #25d7e0;
+}
+
+html,
+body {
+  background: #f6f7fb;
+  color: #111827;
+  font-family: "Heebo", "Rubik", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, .font-display {
+  font-family: "Rubik", "Heebo", system-ui, sans-serif;
+}
+
+.snap-feed {
+  scroll-snap-type: y mandatory;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.snap-feed::-webkit-scrollbar { display: none; }
+.snap-item {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.text-shadow { text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); }
+
+.portrait-mask {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 28%, black 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 28%, black 100%);
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media print {
+  .no-print { display: none !important; }
+}
