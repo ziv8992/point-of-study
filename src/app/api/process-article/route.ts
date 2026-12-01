@@ -1,11 +1,13 @@
+// Vercel: allow up to 60s for the Gemini call (default would cut the request off).
+export const maxDuration = 60;
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 // Local-development fallback for the "process-article" Edge Function.
 // Used ONLY when Supabase env vars are not set. Reads GEMINI_API_KEY from .env.local.
 import { NextResponse } from "next/server";
 import { processArticle } from "@shared/pipeline";
 import type { ProcessArticleRequest } from "@shared/types";
-
-export const runtime = "nodejs";
-export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const apiKey = process.env.GEMINI_API_KEY ?? "";
