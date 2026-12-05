@@ -66,6 +66,40 @@ export const SCENES: Record<SceneType, ScenePreset> = {
   },
 };
 
+/**
+ * Scene photos that exist in /public/characters/{id}/{scene}.jpg. A scene that isn't listed is shown with the
+ * persona's face photo (a "talking to camera" frame), with selfie camera motion and no location tag.
+ */
+export const PERSONA_PHOTOS: Record<CharacterId, SceneType[]> = {
+  noa: ["face"],
+  maya: ["face"],
+  itay: ["face"],
+  omer: ["face"],
+};
+
+/** The scene a frame is actually shown as: the planned scene if its photo or video exists, else "face". */
+export function shownScene(character: CharacterId, scene: SceneType): SceneType {
+  return PERSONA_PHOTOS[character]?.includes(scene) || PERSONA_VIDEOS[character]?.includes(scene) ? scene : "face";
+}
+
+/**
+ * Talking-loop videos that exist in /public/characters/{id}/{scene}.mp4 (muted, looped, 5-8s).
+ * Listed here instead of probed so the player never requests files that aren't there.
+ * A persona's "face" video is also used for scenes that have no photo of their own.
+ */
+export const PERSONA_VIDEOS: Record<CharacterId, SceneType[]> = { noa: [], maya: [], itay: [], omer: [] };
+
+/** Image-to-video prompt for a persona's talking loop (attach public/characters/{id}/face.jpg as the start frame). */
+export function buildTalkingVideoPrompt(character: CharacterId): string {
+  return [
+    "Animate this exact photo into a realistic 8-second vertical 9:16 smartphone selfie vlog clip.",
+    `The same person (${PERSONA_LOOKS[character]}) keeps talking to the camera in a relaxed, friendly way, as if explaining something to a friend: natural lip and jaw movement, blinking, small head tilts and nods, light hand gesture at the edge of the frame.`,
+    "Camera: handheld phone at arm's length with subtle natural sway, no cuts, no zoom. Keep the same room, outfit, lighting and colours as the photo.",
+    "Make the last frame match the first frame closely so the clip loops seamlessly.",
+    "Realistic, not cinematic. No text, no captions, no subtitles, no logos, no music, no other people, no face or identity change.",
+  ].join("\n");
+}
+
 export const VLOG_STYLE =
   "Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, " +
   "natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, " +
