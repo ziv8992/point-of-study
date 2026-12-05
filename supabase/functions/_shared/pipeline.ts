@@ -61,12 +61,11 @@ Return ONLY valid JSON (no markdown) with this exact shape:
         {
           "character_id": "noa" | "maya" | "itay" | "omer",
           "pov_title": string,           // starts with "POV: " e.g. "POV: המוכר בשוק אמר 30 שקל"
-          "script_he": string,           // full script, 6-9 sentences (~30-60 seconds spoken)
           "key_term_he": string,         // the ONE principle this vlog teaches, in Hebrew
           "key_term_en": string,         // the same term in English
           "quote_en": string,            // ONE sentence copied VERBATIM, character-for-character, from the article text (in the article's original language)
           "quote_page": number,          // page number where that sentence appears (use the [[PAGE n]] markers)
-          "scenes": [ { "sentence_he": string, "scene_type": "face"|"cafe"|"street"|"kitchen"|"campus"|"bus" } ],  // the script split into its sentences, IN ORDER, one scene per sentence
+          "scenes": [ { "sentence_he": string, "scene_type": "face"|"cafe"|"street"|"kitchen"|"campus"|"bus" } ],  // THE SCRIPT: 6-9 sentences in order (~30-60 seconds spoken), one scene per sentence
           "hashtags": string[]           // 3-5, Hebrew and English, each starting with #
         }
       ],
@@ -90,7 +89,7 @@ VLOG RULES:
 - Distribute vlogs across ALL FOUR personas over the course (each persona appears at least twice). Never the same persona twice in a row.
 - Each vlog is a first-person everyday Israeli student story (בשוק, בבית קפה, באוטובוס, בדירת סטודנטים, במשמרת בעבודה, בקמפוס) that illustrates ONE clear principle from the chapter, with natural humor and ZERO academic jargon. Natural spoken Israeli Hebrew — NOT a robotic translation. Follow the WRITE FOR THE EAR rules below.
 - The first time the key term is mentioned in the script, write it as: Hebrew term followed by the English term in parentheses, e.g. "הטיית עיגון (Anchoring Bias)". No other English in the script.
-- scenes[].sentence_he joined with spaces MUST equal script_he. Pick scene_type to match where the sentence happens; use "face" for direct talk to camera. Vary scene types.
+- The script exists ONLY as scenes[] (do not repeat it in another field). Pick scene_type to match where the sentence happens; use "face" for direct talk to camera. Vary scene types.
 - Never invent statistics, numbers, participants or conclusions that are not in the article. If you mention a finding, it must be in the text.
 - quote_en MUST be an exact sentence from the provided article text. Do not paraphrase, translate, fix, or shorten it. Prefer sentences that state the principle.
 
@@ -288,6 +287,7 @@ export async function processArticle(
   req: ProcessArticleRequest,
   apiKey: string,
   log: (m: string) => void = () => {},
+  opts: { budgetMs?: number } = {},
 ): Promise<GeneratedCourse & { model: string }> {
   let pages = (req.pages_text || []).map((p) => ({ page: Number(p.page), text: normalizeText(p.text) }));
   const { data, model } = await generateJson<GeneratedCourse>({
@@ -296,6 +296,7 @@ export async function processArticle(
     parts: articleParts(req),
     temperature: 0.75,
     log,
+    budgetMs: opts.budgetMs,
     validate: (raw) => {
       const r = raw as unknown as Record<string, unknown>;
       const extracted = asArr<Record<string, unknown>>(r.pages_text)
@@ -323,7 +324,7 @@ A student says they did not fully understand a concept. Diagnose the likely misc
 Return ONLY valid JSON:
 {
   "card": { "diagnosis_he": string /* 1 sentence: what they probably confused */, "simple_explanation_he": string /* 3-4 very simple sentences, zero jargon */ },
-  "vlog": { "character_id": "noa"|"maya"|"itay"|"omer", "pov_title": string /* starts with "POV: " */, "script_he": string /* 6-8 sentences */, "key_term_he": string, "key_term_en": string, "quote_en": string /* VERBATIM sentence from the source text */, "quote_page": number, "scenes": [{"sentence_he": string, "scene_type": "face"|"cafe"|"street"|"kitchen"|"campus"|"bus"}], "hashtags": string[] },
+  "vlog": { "character_id": "noa"|"maya"|"itay"|"omer", "pov_title": string /* starts with "POV: " */, "key_term_he": string, "key_term_en": string, "quote_en": string /* VERBATIM sentence from the source text */, "quote_page": number, "scenes": [{"sentence_he": string, "scene_type": "face"|"cafe"|"street"|"kitchen"|"campus"|"bus"}] /* THE SCRIPT: 6-8 sentences, one per scene */, "hashtags": string[] },
   "question": { "question_he": string, "options_he": [4 strings], "correct_index": 0..3, "explanation_he": string, "concept_tag": string }
 }
 ${PERSONAS_PROMPT}
@@ -334,6 +335,7 @@ export async function remediate(
   req: RemediateRequest,
   apiKey: string,
   log: (m: string) => void = () => {},
+  opts: { budgetMs?: number } = {},
 ): Promise<GeneratedRemediation & { model: string }> {
   const pages = (req.pages_text || []).map((p) => ({ page: Number(p.page), text: normalizeText(p.text) }));
   const unused = CHARACTER_IDS.filter((c) => !req.used_characters.includes(c));
@@ -363,6 +365,7 @@ SOURCE TEXT:${source || " (not available — then quote_en may be an empty strin
     parts: [{ text: userText }],
     temperature: 0.85,
     log,
+    budgetMs: opts.budgetMs,
     validate: (raw) => {
       const r = raw as unknown as Record<string, unknown>;
       const card = (r.card ?? {}) as Record<string, unknown>;

@@ -15,6 +15,8 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
   const [step, setStep] = useState(0);
   const [pct, setPct] = useState(2);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const cache = useRef<{ pdfPath?: string | null; pages?: PageText[]; lang?: "en" | "he"; b64?: string; gen?: GeneratedCourse }>({});
   const creep = useRef<number | null>(null);
   const started = useRef(false);
@@ -27,6 +29,7 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
   const run = useCallback(async () => {
     if (!user) return;
     setError(null);
+    setErrorDetail(null);
     const c = cache.current;
     try {
       // 1. upload
@@ -59,7 +62,8 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
         creep.current = window.setInterval(() => {
           const s = (Date.now() - t0) / 1000;
           setStep(s > 9 ? 3 : 2);
-          setPct(Math.min(88, 35 + Math.round(53 * (1 - Math.exp(-s / 30)))));
+          setPct(Math.min(88, 35 + Math.round(53 * (1 - Math.exp(-s / 70)))));
+          setSlow(s > 75);
         }, 400);
         c.gen = await processArticleAI({
           title: file.name.replace(/\.pdf$/i, ""),
@@ -78,6 +82,8 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
       setTimeout(() => onDone(id), 500);
     } catch (e) {
       stopCreep();
+      setSlow(false);
+      setErrorDetail((e as { detail?: string })?.detail ?? null);
       const msg = (e as Error)?.message;
       setError(msg && /[א-ת]/.test(msg) ? msg : "משהו השתבש בעיבוד המאמר. בדקו את החיבור ונסו שוב.");
     }
@@ -108,9 +114,10 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
           <span>{STEPS[step]}</span>
           <span dir="ltr">{pct}%</span>
         </div>
-        <div className="mb-6 h-3 overflow-hidden rounded-full bg-canvas">
+        <div className={`${slow && !error ? "mb-2" : "mb-6"} h-3 overflow-hidden rounded-full bg-canvas`}>
           <motion.div className="h-full rounded-full bg-gradient-to-l from-pink to-cyan" animate={{ width: `${pct}%` }} transition={{ ease: "easeOut" }} />
         </div>
+        {slow && !error && <p className="mb-4 text-xs text-ink-soft">מאמר ארוך לוקח קצת יותר זמן, עד כמה דקות. אפשר להשאיר את החלון פתוח ☕</p>}
         <ol className="space-y-2.5">
           {STEPS.map((s, i) => {
             const done = i < step || pct === 100;
@@ -135,7 +142,12 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
             <div className="mb-1 flex items-center gap-2 font-bold text-pink">
               <AlertTriangle size={18} /> אופס, זה לא הצליח
             </div>
-            <p className="mb-3 text-sm text-ink">{error}</p>
+            <p className={`${errorDetail ? "mb-1" : "mb-3"} text-sm text-ink`}>{error}</p>
+            {errorDetail && (
+              <p className="mb-3 text-xs text-ink-soft" dir="ltr" style={{ textAlign: "right" }}>
+                {errorDetail}
+              </p>
+            )}
             <div className="flex gap-2">
               <button onClick={run} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink py-2.5 font-bold text-white">
                 <RotateCcw size={16} /> נסה שוב
