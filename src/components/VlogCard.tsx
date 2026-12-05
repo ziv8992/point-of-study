@@ -7,7 +7,7 @@ import { Karaoke } from "./Karaoke";
 import { SmartImage } from "./SmartImage";
 import { CHARACTERS, frameSources, SCENE_BACKGROUNDS, SCENE_LABELS } from "@/lib/characters";
 import { VlogSpeaker } from "@/lib/tts";
-import { SCENES } from "@/lib/visuals";
+import { PERSONA_VIDEOS, SCENES, shownScene } from "@/lib/visuals";
 import type { Vlog } from "@/lib/types";
 
 interface Props {
@@ -21,11 +21,45 @@ interface Props {
   onQuote: () => void;
 }
 
-/** One frame: per-character scene photo if present, else scene background + persona portrait composite. */
-function SceneFrame({ vlog, idx }: { vlog: Vlog; idx: number }) {
-  const scene = vlog.scenes[idx]?.scene_type ?? "face";
+/** Talking loop for a frame: the scene's own video, else the persona's "face" video when the scene has no photo. */
+function sceneVideo(vlog: Vlog, scene: Vlog["scenes"][number]["scene_type"]): string | null {
+  return PERSONA_VIDEOS[vlog.character_id]?.includes(scene) ? `/characters/${vlog.character_id}/${scene}.mp4` : null;
+}
+
+/** Muted looping clip that pauses with the player; reports failure so the frame falls back to photos. */
+function LoopVideo({ src, playing, onFail }: { src: string; playing: boolean; onFail: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (playing) v.play().catch(() => {});
+    else v.pause();
+  }, [playing, src]);
+  return (
+    <video
+      ref={ref}
+      src={src}
+      className="absolute inset-0 h-full w-full object-cover"
+      muted
+      loop
+      playsInline
+      preload="auto"
+      onError={onFail}
+      aria-hidden
+    />
+  );
+}
+
+/**
+ * One frame. Scenes without their own photo/video are shown as the persona's face frame (see shownScene).
+ * Best source first: talking video → photo → scene background + remote portrait composite.
+ */
+function SceneFrame({ vlog, idx, playing }: { vlog: Vlog; idx: number; playing: boolean }) {
+  const scene = shownScene(vlog.character_id, vlog.scenes[idx]?.scene_type ?? "face");
   const ch = CHARACTERS[vlog.character_id];
   const [composite, setComposite] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const video = videoFailed ? null : sceneVideo(vlog, scene);
   // alternate the slow push-in direction so consecutive frames don't feel identical
   const direction = idx % 2 === 0 ? "origin-top-right" : "origin-bottom-left";
   return (
@@ -37,8 +71,10 @@ function SceneFrame({ vlog, idx }: { vlog: Vlog; idx: number }) {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.6 }}
     >
-      <div className={`absolute inset-0 animate-pushin ${direction}`}>
-        {!composite ? (
+      <div className={`absolute inset-0 ${video ? "" : `animate-pushin ${direction}`}`}>
+        {video ? (
+          <LoopVideo src={video} playing={playing} onFail={() => setVideoFailed(true)} />
+        ) : !composite ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={`/characters/${vlog.character_id}/${scene}.jpg`}
@@ -144,9 +180,9 @@ export function VlogCard({ vlog, active, onEnded, onLike, onSave, onShare, onCon
       <div className="absolute inset-0 grid place-items-center font-display text-[160px] font-black text-white/15">{ch.name[0]}</div>
 
       {/* camera layer: movement depends on where the sentence happens (walking, bus, selfie, table) */}
-      <div className={`absolute -inset-[6%] ${SCENES[vlog.scenes[sIdx]?.scene_type ?? "face"].motion}`}>
+      <div className={`absolute -inset-[6%] ${SCENES[shownScene(vlog.character_id, vlog.scenes[sIdx]?.scene_type ?? "face")].motion}`}>
         <AnimatePresence mode="sync">
-          <SceneFrame key={`${vlog.id}-${sIdx}`} vlog={vlog} idx={sIdx} />
+          <SceneFrame key={`${vlog.id}-${sIdx}`} vlog={vlog} idx={sIdx} playing={playing && active} />
         </AnimatePresence>
       </div>
       {/* phone-camera look: fine grain + soft vignette */}
@@ -183,7 +219,12 @@ export function VlogCard({ vlog, active, onEnded, onLike, onSave, onShare, onCon
         )}
         <div className="flex gap-1.5">
           {vlog.is_remedial && <span className="rounded-full bg-cyan px-2.5 py-0.5 text-xs font-bold text-ink">חיזוק 💪</span>}
-          <span className="rounded-full bg-black/40 px-2.5 py-0.5 text-xs text-white/90 backdrop-blur">📍 {SCENE_LABELS[vlog.scenes[sIdx]?.scene_type ?? "face"]}</span>
+          {shownScene(vlog.character_id, vlog.scenes[sIdx]?.scene_type ?? "face") !== "face" && (
+            <span className="rounded-full bg-black/40 px-2.5 py-0.5 text-xs text-white/90 backdrop-blur">📍 {SCENE_LABELS[vlog.scenes[sIdx]?.scene_type ?? "face"]}</span>
+          )}
+          <span className="rounded-full bg-black/40 px-2.5 py-0.5 text-[10px] text-white/70 backdrop-blur" title="הדמויות והתמונות נוצרו בבינה מלאכותית ואינן אנשים אמיתיים">
+            דמות שנוצרה ב-AI
+          </span>
         </div>
       </div>
 

@@ -9,9 +9,9 @@ import type { CharacterId, SceneType } from "./types";
 /** Fixed physical description per persona. Keep it identical in every prompt for visual consistency. */
 export const PERSONA_LOOKS: Record<CharacterId, string> = {
   noa: "24-year-old Israeli woman, shoulder-length wavy dark-brown hair, light olive skin, small gold hoop earrings, oversized cream knit sweater",
-  maya: "22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud",
-  itay: "26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt",
-  omer: "27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves",
+  maya: "22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie",
+  itay: "26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt",
+  omer: "27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo",
 };
 
 /** Camera motion preset (CSS class defined in globals.css). */
@@ -65,6 +65,40 @@ export const SCENES: Record<SceneType, ScenePreset> = {
     fallbackBackground: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=1000&q=70&auto=format&fit=crop",
   },
 };
+
+/**
+ * Scene photos that exist in /public/characters/{id}/{scene}.jpg. A scene that isn't listed is shown with the
+ * persona's face photo (a "talking to camera" frame), with selfie camera motion and no location tag.
+ */
+export const PERSONA_PHOTOS: Record<CharacterId, SceneType[]> = {
+  noa: ["face"],
+  maya: ["face"],
+  itay: ["face"],
+  omer: ["face"],
+};
+
+/** The scene a frame is actually shown as: the planned scene if its photo or video exists, else "face". */
+export function shownScene(character: CharacterId, scene: SceneType): SceneType {
+  return PERSONA_PHOTOS[character]?.includes(scene) || PERSONA_VIDEOS[character]?.includes(scene) ? scene : "face";
+}
+
+/**
+ * Talking-loop videos that exist in /public/characters/{id}/{scene}.mp4 (muted, looped, 5-8s).
+ * Listed here instead of probed so the player never requests files that aren't there.
+ * A persona's "face" video is also used for scenes that have no photo of their own.
+ */
+export const PERSONA_VIDEOS: Record<CharacterId, SceneType[]> = { noa: [], maya: [], itay: [], omer: [] };
+
+/** Image-to-video prompt for a persona's talking loop (attach public/characters/{id}/face.jpg as the start frame). */
+export function buildTalkingVideoPrompt(character: CharacterId): string {
+  return [
+    "Animate this exact photo into a realistic 8-second vertical 9:16 smartphone selfie vlog clip.",
+    `The same person (${PERSONA_LOOKS[character]}) keeps talking to the camera in a relaxed, friendly way, as if explaining something to a friend: natural lip and jaw movement, blinking, small head tilts and nods, light hand gesture at the edge of the frame.`,
+    "Camera: handheld phone at arm's length with subtle natural sway, no cuts, no zoom. Keep the same room, outfit, lighting and colours as the photo.",
+    "Make the last frame match the first frame closely so the clip loops seamlessly.",
+    "Realistic, not cinematic. No text, no captions, no subtitles, no logos, no music, no other people, no face or identity change.",
+  ].join("\n");
+}
 
 export const VLOG_STYLE =
   "Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, " +
