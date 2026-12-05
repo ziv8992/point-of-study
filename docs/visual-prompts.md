@@ -94,7 +94,7 @@ Identity reference: public/characters/noa/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud.
+Subject (keep identical in every frame): 22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie.
 Scene: talking straight to a phone held at arm's length in a small student bedroom, soft window light from the side.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -106,7 +106,7 @@ Aspect ratio: 9:16 · Seed: 4007
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud.
+Subject (keep identical in every frame): 22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie.
 Scene: sitting at a small table in a busy neighbourhood cafe in Tel Aviv, espresso cup and laptop, daylight through the front window.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -119,7 +119,7 @@ Identity reference: public/characters/maya/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud.
+Subject (keep identical in every frame): 22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie.
 Scene: walking through an open-air market (shuk) with fruit stalls, vendors and shoppers, bright afternoon sun.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -132,7 +132,7 @@ Identity reference: public/characters/maya/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud.
+Subject (keep identical in every frame): 22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie.
 Scene: in a cramped shared student-apartment kitchen, mismatched mugs and dishes in the sink, warm evening lamp light.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -145,7 +145,7 @@ Identity reference: public/characters/maya/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud.
+Subject (keep identical in every frame): 22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie.
 Scene: walking on a sunny Israeli university campus with concrete buildings, palm trees and students on the lawn.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -158,7 +158,7 @@ Identity reference: public/characters/maya/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud.
+Subject (keep identical in every frame): 22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie.
 Scene: seated by the window of a city bus, other passengers softly out of focus, daylight moving across the face.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -173,7 +173,7 @@ Identity reference: public/characters/maya/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt.
+Subject (keep identical in every frame): 26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt.
 Scene: talking straight to a phone held at arm's length in a small student bedroom, soft window light from the side.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -185,7 +185,7 @@ Aspect ratio: 9:16 · Seed: 4017
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt.
+Subject (keep identical in every frame): 26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt.
 Scene: sitting at a small table in a busy neighbourhood cafe in Tel Aviv, espresso cup and laptop, daylight through the front window.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -198,7 +198,7 @@ Identity reference: public/characters/itay/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt.
+Subject (keep identical in every frame): 26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt.
 Scene: walking through an open-air market (shuk) with fruit stalls, vendors and shoppers, bright afternoon sun.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -211,7 +211,7 @@ Identity reference: public/characters/itay/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt.
+Subject (keep identical in every frame): 26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt.
 Scene: in a cramped shared student-apartment kitchen, mismatched mugs and dishes in the sink, warm evening lamp light.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -224,7 +224,7 @@ Identity reference: public/characters/itay/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt.
+Subject (keep identical in every frame): 26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt.
 Scene: walking on a sunny Israeli university campus with concrete buildings, palm trees and students on the lawn.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -237,7 +237,7 @@ Identity reference: public/characters/itay/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt.
+Subject (keep identical in every frame): 26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt.
 Scene: seated by the window of a city bus, other passengers softly out of focus, daylight moving across the face.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -252,7 +252,7 @@ Identity reference: public/characters/itay/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves.
+Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo.
 Scene: talking straight to a phone held at arm's length in a small student bedroom, soft window light from the side.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -264,7 +264,7 @@ Aspect ratio: 9:16 · Seed: 4027
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves.
+Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo.
 Scene: sitting at a small table in a busy neighbourhood cafe in Tel Aviv, espresso cup and laptop, daylight through the front window.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -277,7 +277,7 @@ Identity reference: public/characters/omer/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves.
+Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo.
 Scene: walking through an open-air market (shuk) with fruit stalls, vendors and shoppers, bright afternoon sun.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -290,7 +290,7 @@ Identity reference: public/characters/omer/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves.
+Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo.
 Scene: in a cramped shared student-apartment kitchen, mismatched mugs and dishes in the sink, warm evening lamp light.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -303,7 +303,7 @@ Identity reference: public/characters/omer/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves.
+Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo.
 Scene: walking on a sunny Israeli university campus with concrete buildings, palm trees and students on the lawn.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 
@@ -316,7 +316,7 @@ Identity reference: public/characters/omer/face.jpg
 
 ```text
 Candid smartphone vlog frame, vertical 9:16, handheld at eye level, front camera with slight wide-angle distortion, natural available light only, realistic skin texture with pores and small imperfections, shallow depth of field, slight motion blur, true-to-life colours, unposed mid-sentence expression, authentic everyday clothes.
-Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves.
+Subject (keep identical in every frame): 27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo.
 Scene: seated by the window of a city bus, other passengers softly out of focus, daylight moving across the face.
 Action: mid-sentence, talking to the camera, natural relaxed expression.
 

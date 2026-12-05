@@ -9,9 +9,9 @@ import type { CharacterId, SceneType } from "./types";
 /** Fixed physical description per persona. Keep it identical in every prompt for visual consistency. */
 export const PERSONA_LOOKS: Record<CharacterId, string> = {
   noa: "24-year-old Israeli woman, shoulder-length wavy dark-brown hair, light olive skin, small gold hoop earrings, oversized cream knit sweater",
-  maya: "22-year-old Israeli woman, long curly black hair in a high ponytail, warm tan skin, light freckles, purple hoodie, small nose stud",
-  itay: "26-year-old Israeli man, short dark hair, neatly trimmed beard, thin black-rimmed glasses, navy crew-neck t-shirt",
-  omer: "27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, olive-green work shirt with rolled sleeves",
+  maya: "22-year-old Israeli woman, long dark curly hair, half pulled up, warm tan skin, light freckles, small nose stud and gold hoop earrings, purple hoodie",
+  itay: "26-year-old Israeli man, short tousled dark hair, neatly trimmed short beard, thin round metal-frame glasses, plain navy crew-neck t-shirt",
+  omer: "27-year-old Israeli man, buzz-cut dark hair, light stubble, tanned skin, navy-and-white horizontally striped t-shirt with no logo",
 };
 
 /** Camera motion preset (CSS class defined in globals.css). */

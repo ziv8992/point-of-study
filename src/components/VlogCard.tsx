@@ -184,6 +184,9 @@ export function VlogCard({ vlog, active, onEnded, onLike, onSave, onShare, onCon
         <div className="flex gap-1.5">
           {vlog.is_remedial && <span className="rounded-full bg-cyan px-2.5 py-0.5 text-xs font-bold text-ink">חיזוק 💪</span>}
           <span className="rounded-full bg-black/40 px-2.5 py-0.5 text-xs text-white/90 backdrop-blur">📍 {SCENE_LABELS[vlog.scenes[sIdx]?.scene_type ?? "face"]}</span>
+          <span className="rounded-full bg-black/40 px-2.5 py-0.5 text-[10px] text-white/70 backdrop-blur" title="הדמויות והתמונות נוצרו בבינה מלאכותית ואינן אנשים אמיתיים">
+            דמות שנוצרה ב-AI
+          </span>
         </div>
       </div>
 
