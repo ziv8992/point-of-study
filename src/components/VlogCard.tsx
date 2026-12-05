@@ -7,6 +7,7 @@ import { Karaoke } from "./Karaoke";
 import { SmartImage } from "./SmartImage";
 import { CHARACTERS, frameSources, SCENE_BACKGROUNDS, SCENE_LABELS } from "@/lib/characters";
 import { VlogSpeaker } from "@/lib/tts";
+import { SCENES } from "@/lib/visuals";
 import type { Vlog } from "@/lib/types";
 
 interface Props {
@@ -25,6 +26,7 @@ function SceneFrame({ vlog, idx }: { vlog: Vlog; idx: number }) {
   const scene = vlog.scenes[idx]?.scene_type ?? "face";
   const ch = CHARACTERS[vlog.character_id];
   const [composite, setComposite] = useState(false);
+  // alternate the slow push-in direction so consecutive frames don't feel identical
   const direction = idx % 2 === 0 ? "origin-top-right" : "origin-bottom-left";
   return (
     <motion.div
@@ -35,7 +37,7 @@ function SceneFrame({ vlog, idx }: { vlog: Vlog; idx: number }) {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.6 }}
     >
-      <div className={`absolute inset-0 animate-kenburns ${direction}`}>
+      <div className={`absolute inset-0 animate-pushin ${direction}`}>
         {!composite ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -81,7 +83,7 @@ export function VlogCard({ vlog, active, onEnded, onLike, onSave, onShare, onCon
     setEnded(false);
     speaker.current.play({
       sentences,
-      gender: ch.gender,
+      characterId: vlog.character_id,
       rate,
       startAt: from,
       muted,
@@ -141,11 +143,15 @@ export function VlogCard({ vlog, active, onEnded, onLike, onSave, onShare, onCon
       {/* fallback initial (visible only if every image fails) */}
       <div className="absolute inset-0 grid place-items-center font-display text-[160px] font-black text-white/15">{ch.name[0]}</div>
 
-      <div className="absolute inset-0 animate-handheld">
+      {/* camera layer: movement depends on where the sentence happens (walking, bus, selfie, table) */}
+      <div className={`absolute -inset-[6%] ${SCENES[vlog.scenes[sIdx]?.scene_type ?? "face"].motion}`}>
         <AnimatePresence mode="sync">
           <SceneFrame key={`${vlog.id}-${sIdx}`} vlog={vlog} idx={sIdx} />
         </AnimatePresence>
       </div>
+      {/* phone-camera look: fine grain + soft vignette */}
+      <div className="vlog-grain pointer-events-none absolute inset-0" />
+      <div className="vlog-vignette pointer-events-none absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/80" />
 
       {/* tap area */}

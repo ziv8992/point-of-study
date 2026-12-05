@@ -1,4 +1,5 @@
 import type { CharacterId, SceneType } from "./types";
+import { SCENES } from "./visuals";
 
 export interface Character {
   id: CharacterId;
@@ -55,24 +56,12 @@ export const CHARACTERS: Record<CharacterId, Character> = {
   },
 };
 
-/** Realistic background photos for each scene (fallback when no per-character scene photo exists). */
-export const SCENE_BACKGROUNDS: Record<SceneType, string> = {
-  face: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=1000&q=70&auto=format&fit=crop",
-  cafe: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=1000&q=70&auto=format&fit=crop",
-  street: "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?w=1000&q=70&auto=format&fit=crop",
-  kitchen: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=1000&q=70&auto=format&fit=crop",
-  campus: "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1000&q=70&auto=format&fit=crop",
-  bus: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=1000&q=70&auto=format&fit=crop",
-};
+/** Scene backgrounds and labels come from the central visual config (src/lib/visuals.ts). */
+export const SCENE_BACKGROUNDS = Object.fromEntries(
+  Object.entries(SCENES).map(([k, v]) => [k, v.fallbackBackground]),
+) as Record<SceneType, string>;
 
-export const SCENE_LABELS: Record<SceneType, string> = {
-  face: "למצלמה",
-  cafe: "בית קפה",
-  street: "ברחוב",
-  kitchen: "במטבח",
-  campus: "בקמפוס",
-  bus: "באוטובוס",
-};
+export const SCENE_LABELS = Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.label])) as Record<SceneType, string>;
 
 /**
  * Image fallback chain for a (character, scene) frame:

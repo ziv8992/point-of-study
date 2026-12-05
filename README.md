@@ -105,7 +105,9 @@ You can also import the GitHub repo at https://vercel.com/new and add the same t
 | **Verbatim quote verification.** Each quote must be an exact normalized substring of its page or an adjacent page. Otherwise it is replaced by the most similar real sentence from the chapter's pages | `supabase/functions/_shared/quoteVerify.ts` |
 | Save course, chapters, vlogs, quizzes and glossary (RLS) | `src/lib/repo.ts → createCourse` |
 | Player: snap-scroll feed, Ken Burns scenes, karaoke | `src/components/CoursePlayer.tsx`, `VlogCard.tsx`, `Karaoke.tsx` |
-| TTS. Parenthetical English is stripped from what the voice reads. Word highlighting uses `onboundary` events, with a character-length timer as fallback | `src/lib/tts.ts` |
+| **Speech prep** before TTS: numbers, percentages, shekels, ranges and `×` become Hebrew words with the right gender; page refs become "עמוד …"; English terms in parentheses, emoji and hashtags stay subtitle-only; abbreviations and hard words get respellings; long sentences split into breaths. Karaoke stays aligned to the displayed words | `supabase/functions/_shared/speechPrep.ts`, `hebrewNumbers.ts` |
+| **Voice profiles** per character (rate, pitch, pauses, preferred gender) and voice choice that prefers natural voices (Edge: Hila / Avri). Word highlighting uses `onboundary` events, with a timer as fallback | `src/lib/voices.ts`, `src/lib/tts.ts` |
+| **Visual style**: persona looks, scene presets, camera motion per scene (walk, bus, selfie, table), grain and vignette, and the image prompts for persona photos | `src/lib/visuals.ts`, `src/app/globals.css`, `docs/visual-prompts.md` |
 | Quiz → "צריך חיזוק" → remediation card + remedial vlog + verification question | `QuizCard.tsx`, `RemedyCards.tsx`, `remediate-chapter` |
 | Printable study guide export (HTML → print/PDF) | `src/lib/exportGuide.ts` |
 
@@ -119,8 +121,10 @@ You can also import the GitHub repo at https://vercel.com/new and add the same t
 | `/course/[id]/summary` | Course summary |
 | `/share/[id]` | Public read-only view; `/share/demo` always works |
 
-**Persona photos:** see `public/characters/README.md`. Until you add photos, the player shows remote stock portraits. If those can't load either, it shows a gradient with the persona's initial.
+**Persona photos:** see `public/characters/README.md`. Ready-made prompts for all 24 photos are in `docs/visual-prompts.md` (regenerate with `npm run visuals:prompts` after editing `src/lib/visuals.ts`). Until you add photos, the player shows remote stock portraits. If those can't load either, it shows a gradient with the persona's initial.
+
+**Tests:** `npm test` runs the speech-prep and scene-splitting tests.
 
 **Notes:**
-- Hebrew voice quality depends on the browser. Chrome and Edge on Windows/macOS have `he-IL` voices. If no Hebrew voice is available, subtitles still run on the timer.
+- Voice quality depends on the visitor's browser. Microsoft Edge has natural Hebrew voices (Hila, Avri); other browsers may have one robotic voice or none. With no Hebrew voice, subtitles still run on the timer. Natural voices on every device need cloud TTS (planned: Azure he-IL Neural, names already set in `src/lib/voices.ts`).
 - The demo's `pages_text` contains **excerpts** of the 1974 article, used for quote verification and the source modal. Check page numbers against your own copy of the PDF before using it in teaching.

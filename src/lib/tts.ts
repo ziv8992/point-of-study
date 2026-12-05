@@ -1,42 +1,18 @@
 "use client";
 // Hebrew TTS (window.speechSynthesis) + karaoke word timing.
-// Hybrid sync: real `onboundary` word events when the browser provides them, otherwise a deterministic
-// character-length timer — so highlighting stays smooth on every browser (and even with no Hebrew voice).
+//
+// Pipeline per sentence: prepareSentence() turns the subtitle into speakable "breaths" (numbers in words,
+// pronunciation respellings, English terms subtitle-only, long sentences split). Each breath is one
+// utterance, spoken with the character's voice profile (rate, pitch, pauses).
+// Karaoke sync is hybrid: real `onboundary` word events when the browser sends them, otherwise a
+// deterministic timer weighted by spoken length — so highlighting works on every browser, even silent.
 
-export interface Token {
-  text: string;
-  /** Latin text → render inside <bdi dir="ltr"> */
-  latin: boolean;
-  /** Index into the spoken words, or the index of the word it "belongs" to (for parenthetical English). */
-  wordIndex: number;
-  spoken: boolean;
-}
+import { prepareForSpeech, prepareSentence, type Breath, type Token } from "@shared/speechPrep";
+import { VOICE_PROFILES, isFemaleVoice, isMaleVoice, isNaturalVoice } from "./voices";
+import type { CharacterId } from "./types";
 
-const LATIN = /[A-Za-z]/;
-
-/** Split a subtitle sentence into tokens. "(Anchoring Bias)" stays one non-spoken token. */
-export function tokenize(sentence: string): Token[] {
-  const out: Token[] = [];
-  const re = /\([^)]*\)|\S+/g;
-  let m: RegExpExecArray | null;
-  let w = -1;
-  while ((m = re.exec(sentence))) {
-    const text = m[0];
-    const paren = text.startsWith("(") && text.endsWith(")");
-    if (paren) {
-      out.push({ text, latin: LATIN.test(text), wordIndex: Math.max(0, w), spoken: false });
-    } else {
-      w++;
-      out.push({ text, latin: LATIN.test(text) && !/[א-ת]/.test(text), wordIndex: w, spoken: true });
-    }
-  }
-  return out;
-}
-
-/** Text passed to the TTS engine: parenthetical English terms removed so the voice reads smooth Hebrew. */
-export function ttsText(sentence: string): string {
-  return sentence.replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
-}
+export type { Token } from "@shared/speechPrep";
+export { tokenize } from "@shared/speechPrep";
 
 /** Group tokens into subtitle chunks of 4–5 spoken words. */
 export function chunkTokens(tokens: Token[], size = 5): Token[][] {
@@ -64,12 +40,13 @@ export function chunkTokens(tokens: Token[], size = 5): Token[][] {
 export const ttsSupported = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
 let voicesCache: SpeechSynthesisVoice[] = [];
+
 export async function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   if (!ttsSupported()) return [];
   voicesCache = window.speechSynthesis.getVoices();
   if (voicesCache.length) return voicesCache;
   await new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, 1200);
+    const t = setTimeout(resolve, 1500);
     window.speechSynthesis.addEventListener(
       "voiceschanged",
       () => {
@@ -83,47 +60,75 @@ export async function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   return voicesCache;
 }
 
-const FEMALE = /carmit|hila|female|woman|zira|גברת|אישה|noa|tamar|shira/i;
-const MALE = /asaf|avri|male|man|david|גבר/i;
+export const hebrewVoices = () =>
+  voicesCache.filter((v) => /^(he|iw)/i.test(v.lang ?? ""));
 
-export function pickVoice(gender: "female" | "male"): { voice: SpeechSynthesisVoice | null; pitch: number } {
-  const he = voicesCache.filter((v) => v.lang?.toLowerCase().startsWith("he") || v.lang?.toLowerCase().startsWith("iw"));
-  const want = gender === "female" ? FEMALE : MALE;
-  const avoid = gender === "female" ? MALE : FEMALE;
-  const exact = he.find((v) => want.test(v.name) && !(gender === "female" && /\bmale\b/i.test(v.name)));
-  if (exact) return { voice: exact, pitch: 1 };
-  const neutral = he.find((v) => !avoid.test(v.name)) ?? he[0] ?? null;
-  // only one Hebrew voice available → shift pitch to approximate the persona's gender
-  return { voice: neutral, pitch: gender === "female" ? 1.15 : 0.8 };
+export interface VoiceChoice {
+  voice: SpeechSynthesisVoice | null;
+  /** The voice matches the persona's gender. */
+  matched: boolean;
+  natural: boolean;
+}
+
+/** Best Hebrew voice for a gender: right gender first, natural voices first, then any Hebrew voice. */
+export function pickVoice(gender: "female" | "male"): VoiceChoice {
+  const he = hebrewVoices();
+  const rank = (v: SpeechSynthesisVoice) => (isNaturalVoice(v.name) ? 0 : 1);
+  const same = he.filter((v) => (gender === "female" ? isFemaleVoice(v.name) : isMaleVoice(v.name))).sort((a, b) => rank(a) - rank(b));
+  if (same[0]) return { voice: same[0], matched: true, natural: isNaturalVoice(same[0].name) };
+  // a voice whose gender we can't tell is better than one that is clearly the other gender
+  const unknown = he.filter((v) => !isFemaleVoice(v.name) && !isMaleVoice(v.name)).sort((a, b) => rank(a) - rank(b));
+  const v = unknown[0] ?? he.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  return { voice: v, matched: !!unknown[0] && gender === "female", natural: v ? isNaturalVoice(v.name) : false };
 }
 
 /** Estimated speaking time in ms for Hebrew text at a given rate. */
 export function estimateMs(text: string, rate: number): number {
-  return Math.max(900, ((text.length * 72) / rate) + 250);
+  return Math.max(700, (text.length * 72) / rate + 200);
 }
 
 export interface PlayOptions {
   sentences: string[];
-  gender: "female" | "male";
+  characterId: CharacterId;
+  /** User playback speed (0.75 / 1 / 1.25). */
   rate: number;
   startAt?: number;
   muted?: boolean;
   onSentence: (i: number) => void;
-  onWord: (sentenceIdx: number, wordIdx: number) => void;
+  /** wordIndex refers to Token.wordIndex of the displayed sentence. */
+  onWord: (sentenceIdx: number, wordIndex: number) => void;
   onEnd: () => void;
 }
 
-/** Plays a vlog sentence by sentence. Pause = stop + remember sentence; resume restarts that sentence. */
+function configure(u: SpeechSynthesisUtterance, characterId: CharacterId, userRate: number) {
+  const p = VOICE_PROFILES[characterId];
+  const choice = pickVoice(p.gender);
+  if (choice.voice) {
+    u.voice = choice.voice;
+    u.lang = choice.voice.lang;
+  } else u.lang = "he-IL";
+  u.rate = Math.min(2, Math.max(0.5, userRate * p.rate));
+  u.pitch = choice.natural ? 1 : choice.matched ? p.pitch : p.fallbackPitch;
+  u.volume = 1;
+}
+
+/** Plays a vlog sentence by sentence, breath by breath. Pause = stop + remember sentence. */
 export class VlogSpeaker {
   private gen = 0;
   private timers: number[] = [];
   current = 0;
 
+  private clearTimers() {
+    this.timers.forEach((t) => {
+      clearInterval(t);
+      clearTimeout(t);
+    });
+    this.timers = [];
+  }
+
   stop() {
     this.gen++;
-    this.timers.forEach((t) => clearInterval(t));
-    this.timers.forEach((t) => clearTimeout(t));
-    this.timers = [];
+    this.clearTimers();
     if (ttsSupported()) window.speechSynthesis.cancel();
   }
 
@@ -132,10 +137,10 @@ export class VlogSpeaker {
     const gen = this.gen;
     await loadVoices();
     if (gen !== this.gen) return;
-    this.speak(opts, opts.startAt ?? 0, gen);
+    this.speakSentence(opts, opts.startAt ?? 0, gen);
   }
 
-  private speak(opts: PlayOptions, i: number, gen: number) {
+  private speakSentence(opts: PlayOptions, i: number, gen: number) {
     if (gen !== this.gen) return;
     if (i >= opts.sentences.length) {
       opts.onEnd();
@@ -143,96 +148,118 @@ export class VlogSpeaker {
     }
     this.current = i;
     opts.onSentence(i);
-    const text = ttsText(opts.sentences[i]);
-    const words = text.split(" ").filter(Boolean);
-    // char offset of each spoken word (for boundary mapping) + cumulative timer weights
-    const offsets: number[] = [];
-    const weights: number[] = [];
-    let pos = 0;
-    for (const w of words) {
-      offsets.push(pos);
-      pos += w.length + 1;
-      weights.push(w.length + 2 + (/[,.!?…]$/.test(w) ? 4 : 0));
+    const { breaths } = prepareSentence(opts.sentences[i]);
+    const profile = VOICE_PROFILES[opts.characterId];
+    const speakBreath = (b: number) => {
+      if (gen !== this.gen) return;
+      if (b >= breaths.length) {
+        this.timers.push(window.setTimeout(() => this.speakSentence(opts, i + 1, gen), profile.sentencePauseMs));
+        return;
+      }
+      this.speakBreath(opts, i, breaths[b], gen, () => {
+        this.timers.push(window.setTimeout(() => speakBreath(b + 1), profile.breathPauseMs));
+      });
+    };
+    if (!breaths.length) {
+      opts.onWord(i, 0);
+      this.timers.push(window.setTimeout(() => this.speakSentence(opts, i + 1, gen), 600));
+      return;
     }
+    speakBreath(0);
+  }
+
+  private speakBreath(opts: PlayOptions, i: number, breath: Breath, gen: number, next: () => void) {
+    const profile = VOICE_PROFILES[opts.characterId];
+    const rate = opts.rate * profile.rate;
+    const est = estimateMs(breath.text, rate);
+    const weights = breath.words.map((w) => w.length + 2 + (/[,.!?]$/.test(breath.text.slice(w.offset, w.offset + w.length)) ? 4 : 0));
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
-    const est = estimateMs(text, opts.rate);
     const start = performance.now();
     let boundarySeen = false;
-    let lastWord = -1;
-    const emit = (w: number) => {
-      if (w !== lastWord && gen === this.gen) {
-        lastWord = w;
-        opts.onWord(i, w);
+    let last = -1;
+    const emit = (k: number) => {
+      const wi = breath.words[Math.max(0, Math.min(k, breath.words.length - 1))]?.wordIndex ?? 0;
+      if (wi !== last && gen === this.gen) {
+        last = wi;
+        opts.onWord(i, wi);
       }
     };
     emit(0);
 
     let finished = false;
-    const next = () => {
+    const timers: number[] = [];
+    const finish = () => {
       if (finished || gen !== this.gen) return;
       finished = true;
-      this.timers.forEach((t) => clearInterval(t));
-      this.timers = [];
-      const pause = window.setTimeout(() => this.speak(opts, i + 1, gen), 220);
-      this.timers.push(pause);
+      timers.forEach((t) => {
+        clearInterval(t);
+        clearTimeout(t);
+      });
+      emit(breath.words.length - 1);
+      next();
     };
 
-    // deterministic timer (fallback & smoothing)
+    // deterministic timer (fallback when no boundary events)
     const tick = window.setInterval(() => {
       if (boundarySeen) return;
-      const elapsed = performance.now() - start;
-      const target = (elapsed / est) * totalW;
+      const target = ((performance.now() - start) / est) * totalW;
       let acc = 0;
-      let idx = 0;
-      for (; idx < weights.length; idx++) {
-        acc += weights[idx];
+      let k = 0;
+      for (; k < weights.length; k++) {
+        acc += weights[k];
         if (acc > target) break;
       }
-      emit(Math.min(idx, words.length - 1));
+      emit(k);
     }, 60);
+    timers.push(tick);
     this.timers.push(tick);
 
-    const useVoice = !opts.muted && ttsSupported();
-    if (!useVoice) {
-      this.timers.push(window.setTimeout(next, est));
+    const track = (t: number) => {
+      timers.push(t);
+      this.timers.push(t);
+    };
+
+    if (opts.muted || !ttsSupported()) {
+      track(window.setTimeout(finish, est));
       return;
     }
-    const u = new SpeechSynthesisUtterance(text);
-    const { voice, pitch } = pickVoice(opts.gender);
-    if (voice) u.voice = voice;
-    u.lang = voice?.lang ?? "he-IL";
-    u.rate = opts.rate;
-    u.pitch = pitch;
+    const u = new SpeechSynthesisUtterance(breath.text);
+    configure(u, opts.characterId, opts.rate);
     u.onboundary = (e) => {
       if (e.name && e.name !== "word") return;
       boundarySeen = true;
-      let w = 0;
-      while (w + 1 < offsets.length && offsets[w + 1] <= e.charIndex) w++;
-      emit(w);
+      let k = 0;
+      while (k + 1 < breath.words.length && breath.words[k + 1].offset <= e.charIndex) k++;
+      emit(k);
     };
-    u.onend = next;
+    u.onend = finish;
     u.onerror = (e) => {
       if (e.error === "interrupted" || e.error === "canceled") return;
       // voice failed → keep the karaoke going on the timer
-      this.timers.push(window.setTimeout(next, Math.max(0, est - (performance.now() - start))));
+      track(window.setTimeout(finish, Math.max(0, est - (performance.now() - start))));
     };
-    // safety: some browsers never fire onend
-    this.timers.push(window.setTimeout(next, est * 2.2 + 2000));
-    window.speechSynthesis.speak(u);
+    // safety: some browsers never fire onend (natural voices can start late, so allow extra time)
+    track(window.setTimeout(finish, est * 2.5 + 4000));
+    const synth = window.speechSynthesis;
+    try {
+      synth.resume(); // un-stick a paused engine (Chrome/Edge)
+    } catch {
+      /* ignore */
+    }
+    // Edge can drop an utterance spoken in the same tick as cancel(); a short delay avoids it.
+    track(window.setTimeout(() => gen === this.gen && synth.speak(u), 60));
   }
 }
 
-/** Short sample for the profile "השמעת דוגמה" button. */
-export async function playSample(rate: number, gender: "female" | "male" = "female") {
+/** Short sample for the profile "השמעת דוגמה" button. Returns false when no Hebrew voice exists. */
+export async function playSample(rate: number, characterId: CharacterId = "noa") {
   if (!ttsSupported()) return false;
   await loadVoices();
   window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance("היי! ככה אני נשמעת. בואו נבין את המאמר ביחד.");
-  const { voice, pitch } = pickVoice(gender);
-  if (voice) u.voice = voice;
-  u.lang = voice?.lang ?? "he-IL";
-  u.rate = rate;
-  u.pitch = pitch;
-  window.speechSynthesis.speak(u);
-  return !!voice;
+  const female = VOICE_PROFILES[characterId].gender === "female";
+  const line = female ? "היי! ככה אני נשמעת. בואו נבין את המאמר ביחד, ב-5 דקות." : "היי! ככה אני נשמע. בואו נבין את המאמר ביחד, ב-5 דקות.";
+  const u = new SpeechSynthesisUtterance(prepareForSpeech(line));
+  configure(u, characterId, rate);
+  setTimeout(() => window.speechSynthesis.speak(u), 60);
+  return hebrewVoices().length > 0;
 }
