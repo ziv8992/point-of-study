@@ -4,6 +4,7 @@
 // Gemini key: `supabase secrets set GEMINI_API_KEY=...`
 
 import { processArticle } from "../_shared/pipeline.ts";
+import { failureDetail } from "../_shared/gemini.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
 import { requireUser } from "../_shared/auth.ts";
 import type { ProcessArticleRequest } from "../_shared/types.ts";
@@ -30,13 +31,13 @@ Deno.serve(async (req: Request) => {
   if (!apiKey) return json({ error: "missing_key", message_he: "מפתח ה-AI לא הוגדר בשרת (GEMINI_API_KEY)." }, 500);
 
   try {
-    const course = await processArticle(body, apiKey, (m) => console.log(m));
+    const course = await processArticle(body, apiKey, (m) => console.log(m), { budgetMs: 140_000 });
     console.log(`[process-article] user=${user.id} model=${course.model} chapters=${course.chapters.length}`);
     return json(course);
   } catch (err) {
     console.error("[process-article] failed", err);
     return json(
-      { error: "ai_failed", message_he: "ה-AI לא הצליח לעבד את המאמר כרגע. נסו שוב בעוד רגע.", detail: String(err) },
+      { error: "ai_failed", message_he: "ה-AI לא הצליח לעבד את המאמר כרגע. נסו שוב בעוד רגע.", detail: failureDetail(err) },
       502,
     );
   }

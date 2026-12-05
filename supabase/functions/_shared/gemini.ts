@@ -13,7 +13,7 @@ export const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 export const PRIMARY_MODEL = "gemini-flash-latest";
 export const FALLBACK_MODEL = "gemini-flash-lite-latest";
 
-/** Total time budget for one generateJson call — stays under Vercel's 60s maxDuration. */
+/** Default time budget for one generateJson call. Callers pass a budget that fits their platform's limit. */
 const DEFAULT_BUDGET_MS = 55_000;
 const MAX_MODELS_TRIED = 4;
 
@@ -123,6 +123,7 @@ async function callModel(
   parts: GeminiPart[],
   temperature: number,
   timeoutMs: number,
+  thinkingOff: boolean,
 ): Promise<string> {
   const url = `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const ctrl = new AbortController();
@@ -140,6 +141,8 @@ async function callModel(
           temperature,
           responseMimeType: "application/json",
           maxOutputTokens: 32768,
+          // Long JSON output + "thinking" can take minutes; this task doesn't need it.
+          ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       }),
     });
@@ -198,6 +201,8 @@ export async function generateJson<T>(opts: {
 
   let discovered = false;
   let lastErr: unknown = null;
+  // models that rejected thinkingConfig (e.g. thinking can't be turned off) — call them without it
+  const thinkingRequired = new Set<string>();
 
   for (let mi = 0; mi < queue.length && mi < MAX_MODELS_TRIED; mi++) {
     const model = queue[mi];
@@ -206,7 +211,9 @@ export async function generateJson<T>(opts: {
         throw lastErr instanceof Error ? lastErr : new GeminiError("Gemini time budget exhausted");
       }
       try {
-        const raw = await callModel(apiKey, model, system, parts, temperature, timeLeft() - 1000);
+        const started = Date.now();
+        const raw = await callModel(apiKey, model, system, parts, temperature, timeLeft() - 1000, !thinkingRequired.has(model));
+        log(`[gemini] ${model} answered in ${Math.round((Date.now() - started) / 1000)}s`);
         const parsed = parseJsonLoose<T>(raw);
         const data = validate ? validate(parsed) : parsed;
         if (mi > 0 || attempt > 1) log(`[gemini] succeeded with ${model} (attempt ${attempt})`);
@@ -229,10 +236,24 @@ export async function generateJson<T>(opts: {
           }
           break;
         }
+        if (status === 400 && /thinking/i.test((err as Error).message) && !thinkingRequired.has(model)) {
+          thinkingRequired.add(model);
+          attempt--; // same model again, without thinkingConfig — doesn't count as a retry
+          continue;
+        }
         if (status === 400 || status === 401 || status === 403) break;
         if (attempt < 3) await sleep(Math.min(1000 * 2 ** (attempt - 1) + Math.random() * 300, Math.max(0, timeLeft() - 5000)));
       }
     }
   }
   throw lastErr instanceof Error ? lastErr : new GeminiError("Gemini request failed");
+}
+
+/** Short, key-free reason for an AI failure, safe to show the user (e.g. "timeout", "HTTP 429"). */
+export function failureDetail(err: unknown): string {
+  const msg = String((err as Error)?.message ?? err).replace(/key=[^&\s"]+/g, "key=***");
+  if (/timeout|time budget/i.test(msg)) return "timeout — Gemini took too long to answer";
+  const http = msg.match(/HTTP (\d{3})/);
+  if (http) return `Gemini HTTP ${http[1]}`;
+  return msg.slice(0, 160);
 }

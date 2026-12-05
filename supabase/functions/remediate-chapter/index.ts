@@ -2,6 +2,7 @@
 // POST RemediateRequest -> { card, vlog, question } (adaptive "חיזוק" content, quote verified).
 
 import { remediate } from "../_shared/pipeline.ts";
+import { failureDetail } from "../_shared/gemini.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
 import { requireUser } from "../_shared/auth.ts";
 import type { RemediateRequest } from "../_shared/types.ts";
@@ -29,10 +30,11 @@ Deno.serve(async (req: Request) => {
       { ...body, concept_chips: body.concept_chips ?? [], wrong_answers: body.wrong_answers ?? [], used_characters: body.used_characters ?? [], pages_text: body.pages_text ?? [] },
       apiKey,
       (m) => console.log(m),
+      { budgetMs: 140_000 }, // Supabase free-plan wall clock is 150s
     );
     return json(result);
   } catch (err) {
     console.error("[remediate-chapter] failed", err);
-    return json({ error: "ai_failed", message_he: "לא הצלחנו לייצר חיזוק כרגע. נסו שוב.", detail: String(err) }, 502);
+    return json({ error: "ai_failed", message_he: "לא הצלחנו לייצר חיזוק כרגע. נסו שוב.", detail: failureDetail(err) }, 502);
   }
 });
