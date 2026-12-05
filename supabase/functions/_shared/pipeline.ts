@@ -35,6 +35,15 @@ DEMOGRAPHIC PERSONAS (fixed; the speaker is ALWAYS one of these, speaking in fir
 - "omer" = עומר (@omer.bgu), 27, male. Grounded & practical. MUST use MASCULINE grammar ("עבדתי במשמרת", "אני רואה", "הייתי עייף").
 Never mix genders. Never mention other personas inside a vlog (only the speaker appears).`;
 
+/** The script is read aloud by a Hebrew TTS voice — these rules make it sound like a person talking. */
+export const WRITE_FOR_THE_EAR = `WRITE FOR THE EAR (every script is read aloud by a Hebrew text-to-speech voice):
+- One idea per sentence, at most 12 words. Prefer two short sentences over one long one.
+- Spoken, conversational Israeli Hebrew: contractions of thought, everyday words, discourse markers where natural ("רגע,", "תקשיבו,", "בקיצור,", "ואז", "אז מה קרה?"). Use commas where a person would breathe.
+- Write numbers as Hebrew words with correct gender ("עשרים וחמישה אחוז", "שלוש פעמים", "שלושים שקל"), never digits, %, ₪ or ×.
+- No abbreviations or acronyms (write "האומות המאוחדות", not "האו״ם"), no emoji, no hashtags, no quotation marks, no slashes, no parentheses except the single key-term parenthesis.
+- No English words in the script except that one key-term parenthesis. Names of researchers in Hebrew letters (טברסקי וכהנמן).
+- Rhythm: open with a hook sentence, vary sentence length a little, end with a short punchy line.`;
+
 const COURSE_SYSTEM = `You are the content engine of "Point of Study" (slogan "POV: הבנת את המאמר"), a website that turns academic articles into a TikTok/Reels-style HEBREW study-vlog feed for Israeli university students aged 20-30.
 
 Return ONLY valid JSON (no markdown) with this exact shape:
@@ -79,11 +88,13 @@ ${PERSONAS_PROMPT}
 
 VLOG RULES:
 - Distribute vlogs across ALL FOUR personas over the course (each persona appears at least twice). Never the same persona twice in a row.
-- Each vlog is a first-person everyday Israeli student story (בשוק, בבית קפה, באוטובוס, בדירת סטודנטים, במשמרת בעבודה, בקמפוס) that illustrates ONE clear principle from the chapter, with natural humor and ZERO academic jargon. Natural spoken Israeli Hebrew — NOT a robotic translation. Short sentences.
+- Each vlog is a first-person everyday Israeli student story (בשוק, בבית קפה, באוטובוס, בדירת סטודנטים, במשמרת בעבודה, בקמפוס) that illustrates ONE clear principle from the chapter, with natural humor and ZERO academic jargon. Natural spoken Israeli Hebrew — NOT a robotic translation. Follow the WRITE FOR THE EAR rules below.
 - The first time the key term is mentioned in the script, write it as: Hebrew term followed by the English term in parentheses, e.g. "הטיית עיגון (Anchoring Bias)". No other English in the script.
 - scenes[].sentence_he joined with spaces MUST equal script_he. Pick scene_type to match where the sentence happens; use "face" for direct talk to camera. Vary scene types.
 - Never invent statistics, numbers, participants or conclusions that are not in the article. If you mention a finding, it must be in the text.
 - quote_en MUST be an exact sentence from the provided article text. Do not paraphrase, translate, fix, or shorten it. Prefer sentences that state the principle.
+
+${WRITE_FOR_THE_EAR}
 
 QUIZ RULES: questions test understanding (not trivia), plausible distractors, explanation_he explains WHY the correct answer is right in 1-2 sentences. concept_tag = short Hebrew concept name.
 All Hebrew text must be grammatical, friendly and student-oriented.`;
@@ -127,6 +138,32 @@ function splitHebrewSentences(script: string): string[] {
     .filter(Boolean);
 }
 
+/** Max words per subtitle sentence; longer ones are split at a comma so each scene is one short spoken line. */
+const MAX_SCENE_WORDS = 16;
+
+/** Split over-long scene sentences at the comma nearest the middle (same scene_type for both halves). */
+export function splitLongScenes(scenes: { sentence_he: string; scene_type: SceneType }[]) {
+  const out: { sentence_he: string; scene_type: SceneType }[] = [];
+  for (const sc of scenes) {
+    const words = sc.sentence_he.split(/\s+/);
+    if (words.length <= MAX_SCENE_WORDS) {
+      out.push(sc);
+      continue;
+    }
+    const commas = words.map((w, i) => (/,$/.test(w) && i >= 3 && i <= words.length - 4 ? i : -1)).filter((i) => i >= 0);
+    if (!commas.length) {
+      out.push(sc);
+      continue;
+    }
+    const mid = words.length / 2;
+    const at = commas.reduce((best, i) => (Math.abs(i - mid) < Math.abs(best - mid) ? i : best), commas[0]);
+    const first = words.slice(0, at + 1).join(" ").replace(/,$/, ".");
+    const second = words.slice(at + 1).join(" ");
+    out.push(...splitLongScenes([{ sentence_he: first, scene_type: sc.scene_type }, { sentence_he: second, scene_type: sc.scene_type }]));
+  }
+  return out;
+}
+
 function cleanVlog(raw: Record<string, unknown>, fallbackChar: CharacterId, fallbackPage: number): GeneratedVlog {
   const character_id = (CHARACTER_IDS as string[]).includes(asStr(raw.character_id))
     ? (raw.character_id as CharacterId)
@@ -142,7 +179,8 @@ function cleanVlog(raw: Record<string, unknown>, fallbackChar: CharacterId, fall
     const cycle: SceneType[] = ["face", "cafe", "street", "face", "campus", "kitchen", "bus"];
     scenes = splitHebrewSentences(script_he).map((s, i) => ({ sentence_he: s, scene_type: cycle[i % cycle.length] }));
   }
-  if (!script_he) script_he = scenes.map((s) => s.sentence_he).join(" ");
+  scenes = splitLongScenes(scenes);
+  script_he = scenes.map((s) => s.sentence_he).join(" ");
   let pov = asStr(raw.pov_title, "POV: הבנתי משהו חדש");
   if (!/^POV/i.test(pov)) pov = `POV: ${pov}`;
   return {
@@ -289,6 +327,7 @@ Return ONLY valid JSON:
   "question": { "question_he": string, "options_he": [4 strings], "correct_index": 0..3, "explanation_he": string, "concept_tag": string }
 }
 ${PERSONAS_PROMPT}
+${WRITE_FOR_THE_EAR}
 The remedial vlog must use a COMPLETELY DIFFERENT everyday scenario from typical examples, and preferably a persona NOT in the "used" list. Write the key term the first time as "מונח עברי (English Term)". No invented statistics. The question checks exactly the weak concept.`;
 
 export async function remediate(

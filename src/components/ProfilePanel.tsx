@@ -5,6 +5,7 @@ import { Modal } from "./Modal";
 import { useApp } from "./Providers";
 import { signOut } from "@/lib/session";
 import { playSample, ttsSupported } from "@/lib/tts";
+import { CHARACTERS } from "@/lib/characters";
 
 const SPEEDS = [0.75, 1, 1.25];
 
@@ -33,16 +34,25 @@ export function ProfilePanel({ open, onClose }: { open: boolean; onClose: () => 
           </button>
         ))}
       </div>
-      <button
-        onClick={async () => {
-          if (!ttsSupported()) return toast("הדפדפן לא תומך בהקראה", "err");
-          const ok = await playSample(speed);
-          if (!ok) toast("לא נמצא קול עברי בדפדפן — הכתוביות ימשיכו לעבוד. מומלץ Chrome/Edge.", "err");
-        }}
-        className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-cyan bg-cyan-soft py-3 font-bold"
-      >
+      <div className="mb-2 flex items-center gap-2 font-semibold">
         <Volume2 size={18} /> השמעת דוגמה
-      </button>
+      </div>
+      <div className="mb-6 grid grid-cols-2 gap-2">
+        {Object.values(CHARACTERS).map((c) => (
+          <button
+            key={c.id}
+            onClick={async () => {
+              if (!ttsSupported()) return toast("הדפדפן לא תומך בהקראה", "err");
+              const ok = await playSample(speed, c.id);
+              if (!ok) toast("לא נמצא קול עברי בדפדפן. הכתוביות ימשיכו לעבוד. מומלץ Edge.", "err");
+            }}
+            className="rounded-xl border-2 py-2.5 font-bold"
+            style={{ borderColor: c.color }}
+          >
+            ▶ {c.name}
+          </button>
+        ))}
+      </div>
       <button
         onClick={async () => {
           await signOut();

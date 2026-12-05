@@ -43,3 +43,46 @@ h1, h2, h3, .font-display {
 @media print {
   .no-print { display: none !important; }
 }
+
+/* ---------- vlog camera motion presets (see src/lib/visuals.ts) ---------- */
+@keyframes pushin {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.12); }
+}
+@keyframes cam-walk {
+  0%, 100% { transform: translate(0, 0) rotate(-0.5deg); }
+  25% { transform: translate(-5px, -6px) rotate(0.35deg); }
+  50% { transform: translate(2px, 0) rotate(0.6deg); }
+  75% { transform: translate(5px, -5px) rotate(-0.25deg); }
+}
+@keyframes cam-bus {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(4px, 1px) rotate(0.45deg); }
+  45% { transform: translate(-5px, 2px) rotate(-0.55deg); }
+  70% { transform: translate(3px, -1px) rotate(0.3deg); }
+}
+@keyframes cam-selfie {
+  0%, 100% { transform: translate(0, 0) scale(1.01) rotate(0); }
+  33% { transform: translate(-4px, 3px) scale(1.025) rotate(-0.35deg); }
+  66% { transform: translate(3px, -2px) scale(1.02) rotate(0.3deg); }
+}
+@keyframes cam-table {
+  0%, 100% { transform: translate(0, 0) scale(1.01); }
+  50% { transform: translate(-3px, 1px) scale(1.03); }
+}
+.animate-pushin { animation: pushin 10s ease-out forwards; }
+.cam-walk { animation: cam-walk 1.15s ease-in-out infinite; }
+.cam-bus { animation: cam-bus 3.2s ease-in-out infinite; }
+.cam-selfie { animation: cam-selfie 4.5s ease-in-out infinite; }
+.cam-table { animation: cam-table 7s ease-in-out infinite; }
+
+.vlog-grain {
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.vlog-vignette { background: radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0, 0, 0, 0.45)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pushin, .cam-walk, .cam-bus, .cam-selfie, .cam-table { animation: none; }
+}
