@@ -78,8 +78,8 @@ export default function Dashboard() {
   return (
     <div className="min-h-dvh">
       <TopNav onProfile={() => setProfileOpen(true)} />
-      <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-6">
+      <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-4 py-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-6">
           <div>
             <h1 className="font-display text-3xl font-black">היי{user.isGuest ? "" : ","} מה לומדים היום? 👋</h1>
             <p className="text-ink-soft">מעלים מאמר — ותוך כמה דקות יש לכם פיד שלם.</p>
@@ -108,7 +108,7 @@ export default function Dashboard() {
           </Link>
         </div>
 
-        <aside id="history" className="scroll-mt-24">
+        <aside id="history" className="min-w-0 scroll-mt-24">
           <h2 className="mb-3 font-display text-xl font-extrabold">היסטוריה</h2>
           {courses ? (
             <HistoryList courses={courses} onShare={share} onDelete={setConfirmDel} />

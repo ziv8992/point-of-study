@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // Used ONLY when Supabase env vars are not set. Reads GEMINI_API_KEY from .env.local.
 import { NextResponse } from "next/server";
 import { failureDetail } from "@shared/gemini";
-import { processArticle } from "@shared/pipeline";
+import { processArticle, processChapter, processOutline } from "@shared/pipeline";
 import type { ProcessArticleRequest } from "@shared/types";
 
 export async function POST(req: Request) {
@@ -25,7 +25,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "bad_json", message_he: "הבקשה לא תקינה." }, { status: 400 });
   }
   try {
-    return NextResponse.json(await processArticle(body, apiKey, console.log, { budgetMs: 280_000 }));
+    const opts = { budgetMs: 280_000 };
+    const started = Date.now();
+    const result =
+      body.mode === "outline"
+        ? await processOutline(body, apiKey, console.log, opts)
+        : body.mode === "chapter"
+          ? await processChapter(body, apiKey, console.log, opts)
+          : await processArticle(body, apiKey, console.log, opts);
+    console.log(`[process-article] mode=${body.mode ?? "full"}${body.mode === "chapter" ? ` chapter=${body.chapter_index}` : ""} model=${result.model} ${Math.round((Date.now() - started) / 1000)}s`);
+    return NextResponse.json(result);
   } catch (err) {
     console.error("[process-article] failed", err);
     return NextResponse.json(

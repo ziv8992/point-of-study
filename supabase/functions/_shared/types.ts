@@ -82,6 +82,36 @@ export interface ProcessArticleRequest {
   pages_text: PageText[];
   /** Base64 PDF — only sent when the text layer is empty (scanned / complex RTL PDFs). */
   pdf_base64?: string;
+  /**
+   * "outline": the course skeleton only (chapters without vlogs/quiz, glossary, persona plan).
+   * "chapter": vlogs + quiz for one chapter of a given outline (needs `outline` and `chapter_index`).
+   * Omitted: the whole course in one call (older clients).
+   */
+  mode?: "outline" | "chapter";
+  outline?: CourseOutline;
+  chapter_index?: number;
+}
+
+/** A chapter of the outline: everything except its vlogs and quiz, plus the personas that will present it. */
+export interface OutlineChapter extends Omit<GeneratedChapter, "vlogs" | "quiz"> {
+  personas: CharacterId[];
+}
+
+export interface CourseOutline {
+  title: string;
+  source_language: "en" | "he";
+  pages_text: PageText[];
+  chapters: OutlineChapter[];
+  glossary: GeneratedGlossaryTerm[];
+  model?: string;
+}
+
+/** Vlogs + quiz for one chapter (mode "chapter"). */
+export interface ChapterContent {
+  chapter_index: number;
+  vlogs: GeneratedVlog[];
+  quiz: GeneratedQuestion[];
+  model?: string;
 }
 
 export interface RemediateRequest {
