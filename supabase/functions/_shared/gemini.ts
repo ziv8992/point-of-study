@@ -15,7 +15,10 @@ export const FALLBACK_MODEL = "gemini-flash-lite-latest";
 
 /** Default time budget for one generateJson call. Callers pass a budget that fits their platform's limit. */
 const DEFAULT_BUDGET_MS = 55_000;
-const MAX_MODELS_TRIED = 4;
+/** At most this many models in the queue (env + primary + fallback + discovered). */
+const MAX_MODELS = 5;
+/** Rounds over the model queue when every model is busy (429 / 503 / timeout): 5 tries, 4 waits between them. */
+const MAX_ROUNDS = 5;
 
 export interface GeminiPart {
   text?: string;
@@ -64,10 +67,11 @@ function suggestedWaitMs(res: Response, body: string): number | undefined {
   return m ? Math.round(Number(m[1]) * 1000) : undefined;
 }
 
-/** Backoff for 429/503: at least 6s, doubling per attempt (6s, 12s, 24s…), raised to the server's hint, ±15% jitter. */
-export function backoffMs(attempt: number, retryAfterMs?: number): number {
-  const base = Math.max(6000 * 2 ** (attempt - 1), retryAfterMs ?? 0);
-  return Math.round(base * (0.925 + Math.random() * 0.15));
+/** Waits between rounds when every model is busy: 3s → 6s → 12s → 20s (raised to the server's hint, ±10% jitter). */
+const ROUND_WAITS_MS = [3000, 6000, 12000, 20000];
+export function backoffMs(round: number, retryAfterMs?: number): number {
+  const base = Math.max(ROUND_WAITS_MS[Math.min(round, ROUND_WAITS_MS.length) - 1], Math.min(retryAfterMs ?? 0, 30_000));
+  return Math.round(base * (0.95 + Math.random() * 0.1));
 }
 
 /** A 429 for a daily quota won't clear by waiting — move to another model (separate quota) instead. */
@@ -212,14 +216,16 @@ async function callModel(
 
 /**
  * Generate JSON. Order of models: GEMINI_MODEL env (if set) → gemini-flash-latest → gemini-flash-lite-latest.
- * - HTTP 404 on a model → list the key's models and add the best active Flash models to the queue.
- * - 429 / 503 / other 5xx / timeouts / malformed JSON → up to 3 attempts per model, backoff 6s → 12s → 24s
- *   (longer if the server asks for it). A daily-quota 429, or a wait that doesn't fit the budget → next model.
+ * Models are tried in ROUNDS:
+ * - 429 (per-minute) / 503 overloaded / other 5xx / timeout → switch to the NEXT model right away (each model has
+ *   its own capacity and quota). When every model in a round was busy, wait (3s → 6s → 12s → 20s, or longer if the
+ *   server asks via Retry-After / RetryInfo, capped at 30s) and start another round; after the first busy round the key's other
+ *   active Flash models (ListModels) are added as extra fallbacks. Up to MAX_ROUNDS rounds, inside the time budget.
+ * - Malformed JSON / failed validation → the same model once more, then the next model.
  * - 400 → the full response body is logged, then the same model is retried with a simpler request
- *   (see RequestProfile); when even the minimal request fails, next model. Invalid key → stop.
- * - 401 / 403 → next model.
+ *   (see RequestProfile); when even the minimal request fails, the model is dropped. Invalid key → stop.
+ * - 404 → model dropped, active Flash models discovered and queued. 401 / 403 / daily-quota 429 → model dropped.
  * Everything runs inside a time budget so the serverless function is never cut off mid-request.
- * `validate` may throw to force a retry (e.g. malformed structure).
  */
 export async function generateJson<T>(opts: {
   apiKey: string;
@@ -229,13 +235,14 @@ export async function generateJson<T>(opts: {
   validate?: (value: T) => T;
   log?: (msg: string) => void;
   budgetMs?: number;
-  /** For tests: replaces the real wait between retries. */
+  /** For tests: replaces the real wait between rounds. */
   sleepFn?: (ms: number) => Promise<void>;
 }): Promise<{ data: T; model: string }> {
   const { apiKey, system, parts, temperature = 0.7, validate, log = () => {} } = opts;
   if (!apiKey) throw new GeminiError("GEMINI_API_KEY is not configured");
   const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
   const timeLeft = () => deadline - Date.now();
+  const wait = opts.sleepFn ?? sleep;
 
   const queue: string[] = [];
   const enqueue = (m?: string) => {
@@ -247,73 +254,98 @@ export async function generateJson<T>(opts: {
   enqueue(FALLBACK_MODEL);
 
   let discovered = false;
-  let lastErr: unknown = null;
-  // per-model request profile; lowered after an HTTP 400
-  const profileOf = new Map<string, RequestProfile>();
+  const discover = async (reason: string) => {
+    if (discovered) return;
+    discovered = true;
+    try {
+      const models = (await listFlashModels(apiKey, log)).filter((m) => !queue.includes(m));
+      queue.push(...models.slice(0, MAX_MODELS - queue.length));
+      if (models.length) log(`[gemini] ${reason} — added fallback models: ${models.slice(0, MAX_MODELS).join(", ")}`);
+    } catch (ex) {
+      log(`[gemini] model discovery failed: ${(ex as Error).message}`);
+    }
+  };
 
-  for (let mi = 0; mi < queue.length && mi < MAX_MODELS_TRIED; mi++) {
-    const model = queue[mi];
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      if (timeLeft() < 4000) {
-        throw lastErr instanceof Error ? lastErr : new GeminiError("Gemini time budget exhausted");
-      }
-      const profile = profileOf.get(model) ?? "full";
-      try {
-        const started = Date.now();
-        const raw = await callModel(apiKey, model, system, parts, temperature, timeLeft() - 1000, profile);
-        log(`[gemini] ${model} (${profile}) answered in ${Math.round((Date.now() - started) / 1000)}s`);
-        const parsed = parseJsonLoose<T>(raw);
-        const data = validate ? validate(parsed) : parsed;
-        if (mi > 0 || attempt > 1 || profile !== "full") log(`[gemini] succeeded with ${model} (attempt ${attempt}, ${profile} request)`);
-        return { data, model };
-      } catch (err) {
-        lastErr = err;
-        const e = err as GeminiError;
-        const status = e.status;
-        log(`[gemini] ${model} (${profile}) attempt ${attempt} failed: ${e.message}`);
-        if (status === 404) {
-          // Model not found for this key → discover the active Flash models once and queue them.
-          if (!discovered) {
-            discovered = true;
-            try {
-              const models = (await listFlashModels(apiKey, log)).filter((m) => !queue.includes(m));
-              // try the best discovered model right after the one that 404'd
-              queue.splice(mi + 1, 0, ...models);
-            } catch (ex) {
-              log(`[gemini] model discovery failed: ${(ex as Error).message}`);
-            }
-          }
-          break;
-        }
-        if (status === 400) {
-          log(`[gemini] ${model} HTTP 400 full response: ${e.body ?? "(empty)"}`);
-          if (isKeyProblem(e.body)) throw err; // no model or request change can fix a bad key
-          const next = PROFILES[PROFILES.indexOf(profile) + 1];
-          if (next) {
-            profileOf.set(model, next);
-            log(`[gemini] retrying ${model} with a simpler request (${next})`);
-            attempt--; // a request-shape retry doesn't count as an attempt
-            continue;
-          }
-          break;
-        }
-        if (status === 401 || status === 403) break;
-        if (status === 429 && isDailyQuota(e.body)) {
-          log(`[gemini] ${model} daily quota exhausted — trying the next model`);
-          break;
-        }
-        if (attempt < 3) {
-          const wait = backoffMs(attempt, e.retryAfterMs);
-          // keep enough time for the next call itself; if the wait doesn't fit, a different model is a better bet
-          if (wait > timeLeft() - 20_000) {
-            log(`[gemini] ${model}: a ${Math.round(wait / 1000)}s wait doesn't fit the time left — trying the next model`);
+  let lastErr: unknown = null;
+  const dropped = new Set<string>(); // models that can't succeed in this call (404, 401/403, daily quota, 400 on every profile)
+  const profileOf = new Map<string, RequestProfile>(); // lowered after an HTTP 400
+
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    let busy = false; // some model was rate-limited / overloaded / timed out → another round may help
+    let serverWaitMs = 0;
+
+    for (let mi = 0; mi < queue.length; mi++) {
+      const model = queue[mi];
+      if (dropped.has(model)) continue;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        if (timeLeft() < 4000) throw lastErr instanceof Error ? lastErr : new GeminiError("Gemini time budget exhausted");
+        const profile = profileOf.get(model) ?? "full";
+        let raw: string;
+        try {
+          const started = Date.now();
+          raw = await callModel(apiKey, model, system, parts, temperature, timeLeft() - 1000, profile);
+          log(`[gemini] ${model} (${profile}) answered in ${Math.round((Date.now() - started) / 1000)}s`);
+        } catch (err) {
+          lastErr = err;
+          const e = err as GeminiError;
+          const status = e.status;
+          log(`[gemini] ${model} (${profile}) round ${round} failed: ${e.message}`);
+          if (status === 404) {
+            dropped.add(model);
+            await discover(`${model} not found`);
             break;
           }
-          log(`[gemini] waiting ${Math.round(wait / 1000)}s before retrying ${model}`);
-          await (opts.sleepFn ?? sleep)(wait);
+          if (status === 400) {
+            log(`[gemini] ${model} HTTP 400 full response: ${e.body ?? "(empty)"}`);
+            if (isKeyProblem(e.body)) throw err; // no model or request change can fix a bad key
+            const next = PROFILES[PROFILES.indexOf(profile) + 1];
+            if (next) {
+              profileOf.set(model, next);
+              log(`[gemini] retrying ${model} with a simpler request (${next})`);
+              attempt--; // a request-shape retry doesn't count as an attempt
+              continue;
+            }
+            dropped.add(model);
+            break;
+          }
+          if (status === 401 || status === 403) {
+            dropped.add(model);
+            break;
+          }
+          if (status === 429 && isDailyQuota(e.body)) {
+            log(`[gemini] ${model} daily quota exhausted — dropping it for this request`);
+            dropped.add(model);
+            break;
+          }
+          // 429 per-minute, 503 overloaded, other 5xx, timeout, network: this model is busy → next model now
+          busy = true;
+          serverWaitMs = Math.max(serverWaitMs, e.retryAfterMs ?? 0);
+          log(`[gemini] ${model} is busy — switching to the next model`);
+          break;
+        }
+        try {
+          const parsed = parseJsonLoose<T>(raw);
+          const data = validate ? validate(parsed) : parsed;
+          if (mi > 0 || round > 1 || attempt > 1 || profile !== "full") log(`[gemini] succeeded with ${model} (round ${round}, ${profile} request)`);
+          return { data, model };
+        } catch (err) {
+          // malformed / incomplete JSON: same model once more, then the next one
+          lastErr = err;
+          log(`[gemini] ${model} returned unusable JSON (attempt ${attempt}): ${(err as Error).message}`);
         }
       }
     }
+
+    const alive = queue.filter((m) => !dropped.has(m));
+    if (!busy || !alive.length || round === MAX_ROUNDS) break;
+    if (round === 1) await discover("every model was busy");
+    const pause = backoffMs(round, serverWaitMs);
+    if (pause > timeLeft() - 20_000) {
+      log(`[gemini] all models busy and a ${Math.round(pause / 1000)}s wait doesn't fit the time left — giving up`);
+      break;
+    }
+    log(`[gemini] all models busy — waiting ${Math.round(pause / 1000)}s before round ${round + 1}`);
+    await wait(pause);
   }
   throw lastErr instanceof Error ? lastErr : new GeminiError("Gemini request failed");
 }

@@ -18,9 +18,9 @@ function mockFetch(script: Record<string, Reply[]>) {
 const ok = { status: 200, body: { candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] } };
 const err = (status: number, message: string, extra: object = {}) => ({ status, body: { error: { code: status, message, ...extra } } });
 
-test("429/503 on the primary → waits ≥6s then ≥12s; Lite's 400 → retried with a simpler request", async () => {
+test("503 on the primary → switches to Lite at once (no wait); Lite's 400 → retried with a simpler request", async () => {
   const calls = mockFetch({
-    "gemini-flash-latest": [err(429, "Resource exhausted"), err(503, "The model is overloaded"), err(429, "Resource exhausted")],
+    "gemini-flash-latest": [err(503, "The model is overloaded")],
     "gemini-flash-lite-latest": [err(400, "Invalid JSON payload received. Unknown name \"thinkingConfig\""), ok],
   });
   const waits: number[] = [];
@@ -30,12 +30,27 @@ test("429/503 on the primary → waits ≥6s then ≥12s; Lite's 400 → retried
     log: (m) => logs.push(m), sleepFn: async (ms) => void waits.push(ms),
   });
   assert.deepEqual(r, { data: { ok: true }, model: "gemini-flash-lite-latest" });
-  assert.equal(waits.length, 2);
-  assert.ok(waits[0] >= 5500 && waits[1] >= 11000, `waits were ${waits}`);
+  assert.equal(waits.length, 0);
   const lite = calls.filter((c) => c.model === "gemini-flash-lite-latest");
   assert.ok("thinkingConfig" in lite[0].config);
   assert.ok(!("thinkingConfig" in lite[1].config) && !("maxOutputTokens" in lite[1].config));
   assert.ok(logs.some((l) => l.includes("HTTP 400 full response") && l.includes("Unknown name")), "full 400 body is logged");
+});
+
+test("every model busy → waits ~3s, then ~6s, and keeps trying until one answers", async () => {
+  mockFetch({
+    "gemini-flash-latest": [err(503, "overloaded"), err(429, "Resource exhausted"), ok],
+    "gemini-flash-lite-latest": [err(503, "overloaded"), err(503, "overloaded")],
+  });
+  // model discovery after round 1 finds nothing extra
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) =>
+    String(url).includes("/models?") ? new Response(JSON.stringify({ models: [] }), { status: 200 }) : realFetch(url, init)) as typeof fetch;
+  const waits: number[] = [];
+  const r = await generateJson({ apiKey: "t", system: "s", parts: [{ text: "x" }], budgetMs: 280_000, log: () => {}, sleepFn: async (ms) => void waits.push(ms) });
+  assert.equal(r.model, "gemini-flash-latest");
+  assert.equal(waits.length, 2);
+  assert.ok(waits[0] >= 2800 && waits[0] <= 3200 && waits[1] >= 5600 && waits[1] <= 6400, `waits were ${waits}`);
 });
 
 test("server retryDelay is respected when longer than the backoff", async () => {
@@ -44,7 +59,11 @@ test("server retryDelay is respected when longer than the backoff", async () => 
       err(429, "Quota exceeded", { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "21s" }] }),
       ok,
     ],
+    "gemini-flash-lite-latest": [err(503, "overloaded")],
   });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) =>
+    String(url).includes("/models?") ? new Response(JSON.stringify({ models: [] }), { status: 200 }) : realFetch(url, init)) as typeof fetch;
   const waits: number[] = [];
   await generateJson({ apiKey: "t", system: "s", parts: [{ text: "x" }], budgetMs: 280_000, log: () => {}, sleepFn: async (ms) => void waits.push(ms) });
   assert.ok(waits[0] >= 19_000, `wait was ${waits[0]}`);
@@ -70,8 +89,10 @@ test("invalid API key (400) stops without trying other models", async () => {
 
 test("backoff and request profiles", () => {
   for (let i = 0; i < 20; i++) {
-    const [a, b, c] = [backoffMs(1), backoffMs(2), backoffMs(3)];
-    assert.ok(a >= 5500 && a <= 6500 && b >= 11000 && c >= 22000);
+    const w = [1, 2, 3, 4].map((r) => backoffMs(r));
+    [3000, 6000, 12000, 20000].forEach((base, k) => assert.ok(w[k] >= base * 0.94 && w[k] <= base * 1.06, `round ${k + 1}: ${w[k]}`));
   }
+  assert.ok(backoffMs(1, 21_000) >= 19_000, "server hint wins when longer");
+  assert.ok(backoffMs(1, 120_000) <= 33_000, "server hint is capped");
   assert.deepEqual(generationConfig("minimal", 0.5), { temperature: 0.5 });
 });

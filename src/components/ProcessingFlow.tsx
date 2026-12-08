@@ -4,9 +4,27 @@ import { motion } from "framer-motion";
 import { AlertTriangle, Check, Loader2, RotateCcw, X } from "lucide-react";
 import { useApp } from "./Providers";
 import { extractPdf, fileToBase64 } from "@/lib/pdf";
-import { processArticleAI } from "@/lib/ai";
+import { isTransientAiError, processChapterAI, processOutlineAI } from "@/lib/ai";
+import { assembleCourse } from "@shared/pipeline";
 import { createCourse, uploadPdf } from "@/lib/repo";
-import type { GeneratedCourse, PageText } from "@/lib/types";
+import type { ChapterContent, CourseOutline, GeneratedCourse, PageText } from "@/lib/types";
+
+/**
+ * Automatic tries per AI request before the error card is shown. The server already tries every model up to 5
+ * times; these cover a dropped connection or a server that gave up. Waits between tries, in seconds:
+ */
+const AUTO_RETRY_WAITS_S = [5, 12];
+/** Pause between chapter requests so the free-tier per-minute limit isn't hit. */
+const CHAPTER_GAP_MS = 1800;
+const CHAPTERS = 5;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Progress (%) at the start of each AI stage: outline 35→45, chapters 45→90 in five equal parts. */
+const OUTLINE_FROM = 35;
+const CHAPTERS_FROM = 45;
+const CHAPTERS_TO = 90;
+const chapterFrom = (i: number) => CHAPTERS_FROM + ((CHAPTERS_TO - CHAPTERS_FROM) * i) / CHAPTERS;
 
 const STEPS = ["מעלים את הקובץ...", "קוראים את המאמר...", "מחלקים לפרקים...", "כותבים וולוגים ושאלות...", "שומרים את הקורס..."];
 
@@ -17,13 +35,53 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
   const [error, setError] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
-  const cache = useRef<{ pdfPath?: string | null; pages?: PageText[]; lang?: "en" | "he"; b64?: string; gen?: GeneratedCourse }>({});
+  const [retryNote, setRetryNote] = useState<string | null>(null);
+  const [chapterNo, setChapterNo] = useState<number | null>(null);
+  const cache = useRef<{
+    pdfPath?: string | null;
+    pages?: PageText[];
+    lang?: "en" | "he";
+    b64?: string;
+    outline?: CourseOutline;
+    chapters?: ChapterContent[];
+    gen?: GeneratedCourse;
+  }>({});
   const creep = useRef<number | null>(null);
   const started = useRef(false);
 
   const stopCreep = () => {
     if (creep.current) clearInterval(creep.current);
     creep.current = null;
+  };
+
+  /**
+   * Smooth progress inside one stage: moves from `from` towards `to` and slows down near it, so the bar keeps
+   * moving during slow answers and automatic retries but never reaches the next stage early or goes backwards.
+   */
+  const creepBetween = (from: number, to: number, tauS = 25) => {
+    stopCreep();
+    const t0 = Date.now();
+    setPct((p) => Math.max(p, Math.round(from)));
+    creep.current = window.setInterval(() => {
+      const s = (Date.now() - t0) / 1000;
+      const target = from + (to - 0.6 - from) * (1 - Math.exp(-s / tauS));
+      setPct((p) => Math.max(p, Math.round(target)));
+    }, 400);
+  };
+
+  /** One AI request with automatic retries on busy / rate-limited / dropped requests — no error card in between. */
+  const withAutoRetry = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const out = await fn();
+        setRetryNote(null);
+        return out;
+      } catch (e) {
+        if (attempt >= AUTO_RETRY_WAITS_S.length || !isTransientAiError(e)) throw e;
+        setRetryNote("יש עומס זמני אצל ה-AI. ממשיכים אוטומטית, אין צורך ללחוץ על כלום ☕");
+        await sleep(AUTO_RETRY_WAITS_S[attempt] * 1000);
+      }
+    }
   };
 
   const run = useCallback(async () => {
@@ -55,25 +113,41 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
         }
         setPct(35);
       }
-      // 3 + 4. AI
+      // 3. outline, then 4. chapters one at a time (small requests; an overloaded model costs one chapter, not all)
       if (!c.gen) {
-        setStep(2);
-        const t0 = Date.now();
-        creep.current = window.setInterval(() => {
-          const s = (Date.now() - t0) / 1000;
-          setStep(s > 9 ? 3 : 2);
-          setPct(Math.min(88, 35 + Math.round(53 * (1 - Math.exp(-s / 70)))));
-          setSlow(s > 75);
-        }, 400);
-        c.gen = await processArticleAI({
+        const req = {
           title: file.name.replace(/\.pdf$/i, ""),
           original_filename: file.name,
           source_language: c.lang,
-          pages_text: c.pages,
+          pages_text: c.pages ?? [],
           pdf_base64: c.b64,
-        });
-        stopCreep();
-        setPct(90);
+        };
+        const t0 = Date.now();
+        const slowTimer = window.setInterval(() => setSlow((Date.now() - t0) / 1000 > 75), 1000);
+        try {
+          if (!c.outline) {
+            setStep(2);
+            creepBetween(OUTLINE_FROM, CHAPTERS_FROM);
+            c.outline = await withAutoRetry(() => processOutlineAI(req));
+          }
+          setStep(3);
+          c.chapters ??= [];
+          for (let i = c.chapters.length; i < CHAPTERS; i++) {
+            setChapterNo(i + 1);
+            if (i > 0) await sleep(CHAPTER_GAP_MS);
+            creepBetween(chapterFrom(i), chapterFrom(i + 1));
+            const outline = c.outline;
+            c.chapters.push(await withAutoRetry(() => processChapterAI(req, outline, i + 1)));
+            setPct(Math.round(chapterFrom(i + 1)));
+          }
+          c.gen = assembleCourse(c.outline, c.chapters);
+        } finally {
+          clearInterval(slowTimer);
+          stopCreep();
+          setSlow(false);
+        }
+        setChapterNo(null);
+        setPct(CHAPTERS_TO);
       }
       // 5. save
       setStep(4);
@@ -83,6 +157,7 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
     } catch (e) {
       stopCreep();
       setSlow(false);
+      setRetryNote(null);
       setErrorDetail((e as { detail?: string })?.detail ?? null);
       const msg = (e as Error)?.message;
       setError(msg && /[א-ת]/.test(msg) ? msg : "משהו השתבש בעיבוד המאמר. בדקו את החיבור ונסו שוב.");
@@ -111,13 +186,17 @@ export function ProcessingFlow({ file, onDone, onCancel }: { file: File; onDone:
           {file.name}
         </p>
         <div className="mb-2 flex justify-between text-sm font-bold">
-          <span>{STEPS[step]}</span>
+          <span>
+            {STEPS[step]}
+            {step === 3 && chapterNo ? ` (פרק ${chapterNo} מתוך ${CHAPTERS})` : ""}
+          </span>
           <span dir="ltr">{pct}%</span>
         </div>
-        <div className={`${slow && !error ? "mb-2" : "mb-6"} h-3 overflow-hidden rounded-full bg-canvas`}>
+        <div className={`${(slow || retryNote) && !error ? "mb-2" : "mb-6"} h-3 overflow-hidden rounded-full bg-canvas`}>
           <motion.div className="h-full rounded-full bg-gradient-to-l from-pink to-cyan" animate={{ width: `${pct}%` }} transition={{ ease: "easeOut" }} />
         </div>
-        {slow && !error && <p className="mb-4 text-xs text-ink-soft">מאמר ארוך לוקח קצת יותר זמן, עד כמה דקות. אפשר להשאיר את החלון פתוח ☕</p>}
+        {retryNote && !error && <p className="mb-4 text-xs text-ink-soft">{retryNote}</p>}
+        {slow && !retryNote && !error && <p className="mb-4 text-xs text-ink-soft">מאמר ארוך לוקח קצת יותר זמן, עד כמה דקות. אפשר להשאיר את החלון פתוח ☕</p>}
         <ol className="space-y-2.5">
           {STEPS.map((s, i) => {
             const done = i < step || pct === 100;
